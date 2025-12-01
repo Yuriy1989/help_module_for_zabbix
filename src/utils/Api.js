@@ -864,6 +864,226 @@ class Api {
       .then((res) => this._getResponse(res))
       .catch(console.log);
   }
+
+  // === ТРЕНДЫ ПО ХОСТУ ЗА ПЕРИОД ===
+  /**
+   * Получить все numeric-item'ы хоста и их тренды за период.
+   * timeFrom/timeTill — unix time (секунды).
+   * Возвращает:
+   *   {
+   *     items: [...],                 // массив item'ов (только numeric)
+   *     trendsByItemId: { [id]: [...] } // массив записей trend для каждого itemid
+   *   }
+   */
+  async getHostTrendsForPeriod(authToken, server, hostId, timeFrom, timeTill) {
+    const from = Number(timeFrom);
+    const till = Number(timeTill);
+    if (!Number.isFinite(from) || !Number.isFinite(till) || from >= till) {
+      throw new Error("Неверный диапазон времени");
+    }
+
+    // 1) Все item'ы хоста
+    const items = await this.rpc({
+      server,
+      auth: authToken,
+      method: "item.get",
+      params: {
+        hostids: [hostId],
+        output: ["itemid", "name", "key_", "value_type", "units"],
+        sortfield: "name",
+      },
+      id: 30001,
+      timeoutMs: 20000,
+    });
+
+    // 2) Только numeric (value_type 0 и 3)
+    const numericItems = (items || []).filter((it) => {
+      const vt = String(it.value_type);
+      return vt === "0" || vt === "3";
+    });
+
+    if (!numericItems.length) {
+      return { items: [], trendsByItemId: {} };
+    }
+
+    const itemIds = numericItems.map((i) => i.itemid);
+
+    // 3) trend.get по чанкам, чтобы не упереться в лимиты
+    const chunkSize = 100;
+    const allTrends = [];
+
+    for (let i = 0; i < itemIds.length; i += chunkSize) {
+      const slice = itemIds.slice(i, i + chunkSize);
+      try {
+        const part = await this.rpc({
+          server,
+          auth: authToken,
+          method: "trend.get",
+          params: {
+            output: ["itemid", "clock", "num", "value_min", "value_avg", "value_max"],
+            itemids: slice,
+            time_from: from,
+            time_till: till,
+            sortfield: "clock",
+            sortorder: "ASC",
+          },
+          id: 30002 + i,
+          timeoutMs: 20000,
+        });
+
+        if (Array.isArray(part)) {
+          allTrends.push(...part);
+        }
+      } catch (e) {
+        console.error("Ошибка trend.get для чанка", e);
+      }
+    }
+
+    // 4) Группировка по itemid
+    const trendsByItemId = {};
+    for (const t of allTrends) {
+      if (!t?.itemid) continue;
+      if (!trendsByItemId[t.itemid]) trendsByItemId[t.itemid] = [];
+      trendsByItemId[t.itemid].push(t);
+    }
+
+    return { items: numericItems, trendsByItemId };
+  }
+   // Приведение value_type item'а к типу history (как в БД)
+  _valueTypeToHistoryType(vt) {
+    const n = Number(vt);
+    // 0 - float, 1 - char, 2 - log, 3 - uint, 4 - text
+    if (n === 0) return 0;
+    if (n === 1) return 1;
+    if (n === 2) return 2;
+    if (n === 3) return 3;
+    if (n === 4) return 4;
+    return 0;
+  }
+
+    /**
+   * Полная выгрузка history по всем item'ам хоста за период.
+   *
+   * timeFrom / timeTill — unix time (секунды).
+   * opts:
+   *   - concurrency      (сколько запросов history.get одновременно)
+   *   - limitPerItem     (лимит записей history на один item — упирается в api_limit)
+   *
+   * Возвращает:
+   *   {
+   *     items: [...],               // массив item'ов с максимальной инфой
+   *     historyByItemId: { [itemid]: [ { clock, value, ns, itemid }, ... ] }
+   *   }
+   */
+  async getHostItemsHistoryFull(
+    authToken,
+    server,
+    hostId,
+    timeFrom,
+    timeTill,
+    opts = {}
+  ) {
+    const from = Number(timeFrom);
+    const till = Number(timeTill);
+
+    if (!Number.isFinite(from) || !Number.isFinite(till) || from >= till) {
+      throw new Error("Неверный диапазон времени");
+    }
+
+    const {
+      concurrency = 3,
+      limitPerItem = 100000, // максимально, дальше упрёшься в api_limit Zabbix
+      timeoutMs = 20000,
+    } = opts;
+
+    // 1) Забираем все item'ы хоста, максимально детально
+    const items = await this.rpc({
+      server,
+      auth: authToken,
+      method: "item.get",
+      params: {
+        hostids: [hostId],
+        output: [
+          "itemid",
+          "name",
+          "key_",
+          "value_type",
+          "description",
+          "units",
+          "delay",
+          "status",
+          "type",
+          "valuemapid",
+        ],
+        selectApplications: ["applicationid", "name"],
+        selectTags: "extend",
+        selectValueMap: "extend", // если версия Zabbix поддерживает
+        sortfield: "name",
+      },
+      id: 31001,
+      timeoutMs,
+    });
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return { items: [], historyByItemId: {} };
+    }
+
+    const queue = [...items];
+    const historyByItemId = {};
+    let idx = 0;
+
+    const worker = async () => {
+      while (queue.length) {
+        const item = queue.shift();
+        const itemid = item.itemid;
+        if (!itemid) continue;
+
+        const historyType = this._valueTypeToHistoryType(item.value_type);
+
+        try {
+          const history = await this.rpc({
+            server,
+            auth: authToken,
+            method: "history.get",
+            params: {
+              output: "extend",
+              itemids: [itemid],
+              time_from: from,
+              time_till: till,
+              history: historyType,
+              sortfield: "clock",
+              sortorder: "ASC",
+              limit: limitPerItem,
+            },
+            id: 32000 + idx++,
+            timeoutMs,
+          });
+
+          if (Array.isArray(history) && history.length > 0) {
+            historyByItemId[itemid] = history;
+          } else {
+            historyByItemId[itemid] = [];
+          }
+        } catch (e) {
+          console.error("Ошибка history.get для item", itemid, e);
+          historyByItemId[itemid] = [];
+        }
+      }
+    };
+
+    const workers = [];
+    const workerCount = Math.max(
+      1,
+      Math.min(concurrency, items.length)
+    );
+    for (let i = 0; i < workerCount; i++) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    return { items, historyByItemId };
+  }
+
 }
 
 export const api = new Api({

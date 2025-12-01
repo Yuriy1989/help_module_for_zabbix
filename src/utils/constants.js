@@ -1,6 +1,6 @@
 export const ZABBIX_SERVER = "https://zabbix.ru/api_jsonrpc.php";
-export const URL_ZABBIX = "https://zabbix.ru.ru";
-export const TOKEN = "2"
+export const URL_ZABBIX = "https://zabbix.ru";
+export const TOKEN = "22----"
 
 export const ALERTS_FOR_ZABBIX = [
   { warning: "2" },

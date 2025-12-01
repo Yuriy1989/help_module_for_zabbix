@@ -39,6 +39,18 @@ const items = [
         label: (<NavLink to='/reportsLoop'>Отчеты по событиям</NavLink>),
         key: 'setting:6',
       },
+      {
+        label: (<NavLink to='/reportsTrends'>Отчеты по трендам</NavLink>),
+        key: 'setting:7',
+      },
+      {
+        label: (
+        <NavLink to='/reportsTemplatesCheck'>
+          Проверка шаблонов на хостах
+        </NavLink>
+      ),
+      key: 'setting:8',
+    },
     ]
   },
   {
@@ -48,7 +60,7 @@ const items = [
     children: [
       {
         label: (<NavLink to='/macros'>Внесение изменения в макросы</NavLink>),
-        key: 'setting:7',
+        key: 'setting:9',
       },
     ]
   },

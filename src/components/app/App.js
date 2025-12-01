@@ -11,6 +11,8 @@ import ReportsGroups from "../../pages/reportsGroups";
 import ReportError from "../../pages/reportError";
 import ReportLoop from "../../pages/reportLoop";
 import Macros from "../../pages/macros";
+import ReportTrends from "../../pages/reportTrends";
+import ReportTemplatesCheck from "../../pages/reportTemplatesCheck";
 
 function App() {
   return (
@@ -27,7 +29,8 @@ function App() {
           <Route path="/reportsError" element={<ReportError />} />
           <Route path="/reportsLoop" element={<ReportLoop />} />
           <Route path="/macros" element={<Macros />} />
-
+          <Route path="/reportsTrends" element={<ReportTrends />} />
+          <Route path="/reportsTemplatesCheck" element={<ReportTemplatesCheck />} />
         </Routes>
       </ConfigProvider>
     </>
