@@ -51,6 +51,14 @@ const items = [
       ),
       key: 'setting:8',
     },
+      {
+        label: (
+          <NavLink to='/jiraIncidents'>
+            Проверка инцидентов Jira
+          </NavLink>
+        ),
+        key: 'setting:10',
+      },
     ]
   },
   {
@@ -61,6 +69,12 @@ const items = [
       {
         label: (<NavLink to='/macros'>Внесение изменения в макросы</NavLink>),
         key: 'setting:9',
+      },
+      {
+        label: (
+          <NavLink to="/descriptionReplace">Поиск/замена в description</NavLink>
+        ),
+        key: "setting:10",
       },
     ]
   },

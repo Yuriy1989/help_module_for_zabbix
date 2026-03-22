@@ -1,6 +1,20 @@
 export const ZABBIX_SERVER = "https://zabbix.ru/api_jsonrpc.php";
 export const URL_ZABBIX = "https://zabbix.ru";
-export const TOKEN = "22----"
+export const TOKEN = "22..."
+
+export const JIRA_BASE_URL = "https://jira.ru";
+export const JIRA_PROXY_URL = "/jira-api";
+export const JIRA_DEFAULT_JQL =
+  'project = INC AND created >= -12h ORDER BY created DESC';
+export const JIRA_POLL_INTERVAL_MS = 12 * 60 * 60 * 1000;
+export const JIRA_REQUIRED_FIELD_NAMES = [
+  "Вид инцидента",
+  "Характер неисправности",
+  "Причина сбоя",
+  "Причины инцидента",
+  "Предпринятые меры по устранению инцидента",
+  "MTTR",
+];
 
 export const ALERTS_FOR_ZABBIX = [
   { warning: "2" },

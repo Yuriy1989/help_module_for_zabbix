@@ -19,7 +19,7 @@ class Api {
         ...options,
         signal: controller.signal,
       });
-      clearTimeout(id); // Убираем тайм-аут при успешном ответе
+      clearTimeout(id);
       return response;
     } catch (error) {
       clearTimeout(id);
@@ -28,7 +28,7 @@ class Api {
         throw new Error("Время ожидания истекло");
       }
       console.error("Ошибка подключения:", error);
-      throw error; // Повторно выбрасываем ошибку для обработки в `getApi`
+      throw error;
     }
   }
 
@@ -45,11 +45,9 @@ class Api {
     });
     const data = await this._getResponse(res);
     if (data.error) throw new Error(data.error.data || data.error.message);
-    return data.result; // auth token
+    return data.result;
   }
 
-  // Универсальный вызов JSON-RPC c auth
-  // + timeoutMs можно передавать на каждый вызов
   async rpc({ server, auth, method, params, id = 2, timeoutMs = 5000 }) {
     const res = await this._fetchWithTimeout(
       server,
@@ -66,7 +64,7 @@ class Api {
           id,
         }),
       },
-      timeoutMs
+      timeoutMs,
     );
     const data = await this._getResponse(res);
     if (data.error)
@@ -91,7 +89,7 @@ class Api {
       .then((res) => this._getResponse(res))
       .catch((err) => {
         console.error("Ошибка запроса:", err);
-        return Promise.reject(err.message || "Ошибка подключения"); // Передаем ошибку дальше для обработки
+        return Promise.reject(err.message || "Ошибка подключения");
       });
   }
 
@@ -128,8 +126,8 @@ class Api {
         jsonrpc: "2.0",
         method: "host.get",
         params: {
-          output: ["hostid", "host", "name"], // Какие поля выгружать
-          selectInterfaces: ["interfaceid", "ip"], // Дополнительно можно выбрать интерфейсы
+          output: ["hostid", "host", "name"],
+          selectInterfaces: ["interfaceid", "ip"],
           templateids: selectedTemplate,
         },
         id: 2,
@@ -158,7 +156,6 @@ class Api {
     }).then((res) => this._getResponse(res));
   }
 
-  // По groupids забрать хосты с тегами и инвентарём
   getHostsByGroupIds(authToken, server, groupIds) {
     return fetch(`${server}`, {
       method: "POST",
@@ -181,14 +178,13 @@ class Api {
     }).then((res) => this._getResponse(res));
   }
 
-  // События по hostids за период, вместе с триггером
   getEventsWithTriggers(
     authToken,
     server,
     hostIds,
     timeFrom,
     timeTill,
-    severitiesValues
+    severitiesValues,
   ) {
     return fetch(`${server}`, {
       method: "POST",
@@ -201,11 +197,11 @@ class Api {
         method: "event.get",
         params: {
           hostids: hostIds,
-          value: 1, // PROBLEM
+          value: 1,
           time_from: timeFrom,
           time_till: timeTill,
           output: ["eventid", "clock", "value", "severity", "objectid"],
-          selectRelatedObject: "extend", // вернёт сам триггер
+          selectRelatedObject: "extend",
           selectHosts: ["hostid", "name"],
           ...(Array.isArray(severitiesValues) && severitiesValues.length
             ? { trigger_severities: severitiesValues }
@@ -231,7 +227,7 @@ class Api {
           filter: {
             name: nameHostGroup,
           },
-          selectHosts: ["hostid", "name", "description"], // Связанные хосты
+          selectHosts: ["hostid", "name", "description"],
         },
         id: 2,
       }),
@@ -252,7 +248,6 @@ class Api {
         method: "template.get",
         params: {
           output: ["templateid", "name"],
-          // sortorder: "DESC",
           sortfiled: "name",
         },
         id: 1,
@@ -295,12 +290,11 @@ class Api {
         method: "trigger.get",
         params: {
           hostids: hostids,
-          selectHosts: ["hostid", "name", "description"], // Связанные хосты
+          selectHosts: ["hostid", "name", "description"],
           sortfield: "priority",
           expandExpression: true,
           sortorder: "DESC",
           min_severity: 3,
-
           output: [
             "triggerid",
             "expression",
@@ -308,7 +302,7 @@ class Api {
             "comments",
             "priority",
             "status",
-          ], // Какие поля выгружать
+          ],
         },
         id: 3,
       }),
@@ -328,8 +322,8 @@ class Api {
         jsonrpc: "2.0",
         method: "host.get",
         params: {
-          output: ["hostid", "host", "name"], // Какие поля выгружать
-          selectTags: "extend", // Выгружаем все теги
+          output: ["hostid", "host", "name", "description"],
+          selectTags: "extend",
           selectInterfaces: ["interfaceid", "ip"],
           evaltype: 0,
           tags: [
@@ -362,7 +356,7 @@ class Api {
           search: {
             key_: "wtis",
           },
-          selectHosts: ["hostid", "name", "description"], // Связанные хосты
+          selectHosts: ["hostid", "name", "description"],
         },
         id: 2,
       }),
@@ -389,12 +383,12 @@ class Api {
             "comments",
             "priority",
             "status",
-          ], // Какие поля выгружать
-          selectHosts: ["hostid", "name", "description"], // Связанные хосты
+          ],
+          selectHosts: ["hostid", "name", "description"],
           selectTags: "extend",
           sortfield: "priority",
           sortorder: "DESC",
-          hostids: hostIds, // Указываем список ID хостов
+          hostids: hostIds,
           expandExpression: true,
           expandDescription: true,
         },
@@ -423,7 +417,7 @@ class Api {
             "comments",
             "priority",
             "status",
-            "lastchange", // Время последнего изменения
+            "lastchange",
           ],
           selectHosts: ["hostid", "name", "description"],
           selectTags: "extend",
@@ -440,18 +434,14 @@ class Api {
       .catch(console.log);
   }
 
-  // === БЫСТРЫЙ СУММАРНЫЙ ПОДСЧЁТ (все хосты) ===
-  // Быстрый подсчёт количества событий PROBLEM по ВСЕМ хостам
-  // за период и выбранные severity, с опцией включать/не включать события в maintenance (MM)
   async getEventCountsAll(
     authToken,
     server,
     timeFrom,
     timeTill,
     severitiesValues = [],
-    opts = {}
+    opts = {},
   ) {
-    // валидация входа
     if (!Array.isArray(severitiesValues) || severitiesValues.length === 0)
       return {};
     const start = Number(timeFrom);
@@ -459,19 +449,16 @@ class Api {
     if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end)
       return {};
 
-    // опции
     const {
       onProgress,
-      windowDays = 14, // размер окна в днях (для устойчивости к тайм-аутам)
-      timeoutMs = 20000, // таймаут одного RPC
-      pauseMs = 120, // пауза между окнами
-      includeSuppressedMM = false, // по умолчанию как в Problems/History (MM скрыты)
+      windowDays = 14,
+      timeoutMs = 20000,
+      pauseMs = 120,
+      includeSuppressedMM = false,
     } = opts;
 
-    // уникальные severities (на всякий случай)
     const severities = [...new Set(severitiesValues.map((v) => String(v)))];
 
-    // полуоткрытые окна [from; next-1], кроме последнего, где до end включительно
     const WINDOW = Number(windowDays) * 24 * 60 * 60;
     const windows = [];
     for (let t = start; t < end; t += WINDOW) {
@@ -483,7 +470,6 @@ class Api {
     const totals = Object.fromEntries(severities.map((s) => [s, 0]));
     const totalWindows = windows.length;
 
-    // итерируем последовательно по окнам; внутри окна — параллельно по severity
     for (let w = 0; w < windows.length; w++) {
       const [tf, tt] = windows[w];
 
@@ -491,12 +477,12 @@ class Api {
         severities.map(async (sev, i) => {
           const base = {
             source: 0,
-            object: 0, // объект: trigger
+            object: 0,
             value: 1,
             time_from: tf,
             time_till: tt,
             severities: [Number(sev)],
-            symptom: false, // ← брать только cause
+            symptom: false,
             countOutput: true,
           };
           const params = includeSuppressedMM
@@ -513,15 +499,13 @@ class Api {
             .then((r) => Number(r) || 0)
             .catch(() => 0);
           return [sev, cnt];
-        })
+        }),
       );
 
-      // суммируем
       for (const [sev, cnt] of batch) {
         totals[sev] = (totals[sev] || 0) + (cnt || 0);
       }
 
-      // прогресс + бэкофф
       if (typeof onProgress === "function") onProgress(w + 1, totalWindows);
       if (pauseMs > 0 && w < windows.length - 1) {
         await new Promise((r) => setTimeout(r, pauseMs));
@@ -531,14 +515,13 @@ class Api {
     return totals;
   }
 
-  // === РАЗБИВКА ПО ДНЯМ (все хосты) ===
   async getEventCountsAllByDay(
     authToken,
     server,
     timeFrom,
     timeTill,
     severitiesValues = [],
-    opts = {}
+    opts = {},
   ) {
     if (!Array.isArray(severitiesValues) || severitiesValues.length === 0)
       return [];
@@ -555,7 +538,6 @@ class Api {
       includeSuppressedMM = true,
     } = opts;
 
-    // генерируем полуоткрытые интервалы по дням
     const days = [];
     for (let t = start; t < end; t += daySec) {
       const next = Math.min(t + daySec, end);
@@ -575,12 +557,12 @@ class Api {
           severitiesValues.map(async (sev, i) => {
             const base = {
               source: 0,
-              object: 0, // объект: trigger
+              object: 0,
               value: 1,
               time_from: tf,
               time_till: tt,
               severities: [Number(sev)],
-              symptom: false, // ← брать только cause
+              symptom: false,
               countOutput: true,
             };
             const params = includeSuppressedMM
@@ -597,7 +579,7 @@ class Api {
               .then((r) => Number(r) || 0)
               .catch(() => 0);
             return [String(sev), cnt];
-          })
+          }),
         );
 
         results.push({
@@ -617,7 +599,6 @@ class Api {
     return results;
   }
 
-  // Список событий для аудита: показывает поштучно, с именем триггера
   async getEventsAudit(
     authToken,
     server,
@@ -628,17 +609,17 @@ class Api {
       includeSuppressedMM = false,
       includeSymptoms = false,
       timeoutMs = 20000,
-      limit = 10000, // чтобы не уронить браузер на очень длинных периодах
-    }
+      limit = 10000,
+    },
   ) {
     const params = {
-      source: 0, // события триггеров
-      object: 0, // объект: trigger
-      value: 1, // PROBLEM
+      source: 0,
+      object: 0,
+      value: 1,
       time_from: Number(timeFrom),
       time_till: Number(timeTill),
-      symptom: !!includeSymptoms ? true : false, // по умолчанию без симптомов
-      countOutput: false, // нужен список
+      symptom: !!includeSymptoms ? true : false,
+      countOutput: false,
       output: [
         "eventid",
         "clock",
@@ -647,18 +628,21 @@ class Api {
         "suppressed",
         "r_eventid",
       ],
-      selectRelatedObject: "extend", // получим триггер (description/priority и т.п.)
+      selectRelatedObject: "extend",
       selectHosts: ["hostid", "name"],
       sortfield: "clock",
       sortorder: "ASC",
       limit,
     };
+
     if (Array.isArray(severitiesValues) && severitiesValues.length) {
       params.severities = severitiesValues.map(Number);
     }
+
     if (!includeSuppressedMM) {
-      params.suppressed = false; // как в GUI без "Show suppressed problems"
+      params.suppressed = false;
     }
+
     return this.rpc({
       server,
       auth: authToken,
@@ -669,14 +653,13 @@ class Api {
     });
   }
 
-  // === РАЗБИВКА ПО МЕСЯЦАМ (все хосты) ===
   async getEventCountsAllByMonth(
     authToken,
     server,
     timeFrom,
     timeTill,
     severitiesValues = [],
-    opts = {}
+    opts = {},
   ) {
     if (!Array.isArray(severitiesValues) || severitiesValues.length === 0)
       return [];
@@ -696,6 +679,7 @@ class Api {
       const d = new Date(ts * 1000);
       return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
     };
+
     const addMonthUTC = (ts) => {
       const d = new Date(ts * 1000);
       return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000;
@@ -703,12 +687,13 @@ class Api {
 
     let cur = monthStartUTC(start);
     const months = [];
+
     while (cur < end) {
       const next = addMonthUTC(cur);
       const from = Math.max(cur, start);
       const tillRaw = Math.min(next, end);
       const isLast = tillRaw === end;
-      const till = isLast ? tillRaw : tillRaw - 1; // полуоткрытый интервал
+      const till = isLast ? tillRaw : tillRaw - 1;
       months.push([from, till, cur]);
       cur = next;
     }
@@ -725,12 +710,12 @@ class Api {
           severitiesValues.map(async (sev, i) => {
             const base = {
               source: 0,
-              object: 0, // объект: trigger
+              object: 0,
               value: 1,
               time_from: tf,
               time_till: tt,
               severities: [Number(sev)],
-              symptom: false, // ← брать только cause
+              symptom: false,
               countOutput: true,
             };
             const params = includeSuppressedMM
@@ -747,7 +732,7 @@ class Api {
               .then((r) => Number(r) || 0)
               .catch(() => 0);
             return [String(sev), cnt];
-          })
+          }),
         );
 
         results.push({
@@ -765,8 +750,8 @@ class Api {
     await Promise.all(
       Array.from(
         { length: Math.max(1, Math.min(concurrency, months.length)) },
-        () => worker()
-      )
+        () => worker(),
+      ),
     );
 
     results.sort((a, b) => a.time_from - b.time_from);
@@ -779,7 +764,7 @@ class Api {
     hostIds,
     timeFrom,
     timeTill,
-    severitiesValues
+    severitiesValues,
   ) {
     return fetch(`${server}`, {
       method: "POST",
@@ -795,11 +780,17 @@ class Api {
           object: 0,
           hostids: hostIds,
           output: "extend",
-          severities: severitiesValues, // ← тут
+          severities: severitiesValues,
           value: 1,
           time_from: timeFrom,
           time_till: timeTill,
           selectHosts: ["hostid", "name", "description"],
+          selectRelatedObject: [
+            "triggerid",
+            "description",
+            "comments",
+            "priority",
+          ],
         },
         id: 3,
       }),
@@ -808,7 +799,6 @@ class Api {
       .catch(console.log);
   }
 
-  //Получения всех тегов с именем service
   getTagsWithService(authToken, server) {
     return fetch(`${server}`, {
       method: "POST",
@@ -820,31 +810,29 @@ class Api {
         jsonrpc: "2.0",
         method: "host.get",
         params: {
-          output: ["hostid", "name"], // Получаем hostid и имя хоста
-          selectTags: "extend", // Загружаем все теги хостов
+          output: ["hostid", "name"],
+          selectTags: "extend",
         },
         id: 1,
       }),
     })
       .then((res) => res.json())
       .then((data) => {
-        // Извлекаем только теги с именем "service"
         const serviceTags = [];
         data.result.forEach((host) => {
           if (host.tags) {
             host.tags.forEach((tag) => {
               if (tag.tag === "service") {
-                serviceTags.push(tag.value); // Добавляем значение тега
+                serviceTags.push(tag.value);
               }
             });
           }
         });
-        return serviceTags; // Возвращаем все значения тега "service"
+        return serviceTags;
       })
       .catch((err) => console.error("Ошибка запроса:", err));
   }
 
-  //Получения всех групп
   getGroups(authToken, server) {
     return fetch(`${server}`, {
       method: "POST",
@@ -865,16 +853,121 @@ class Api {
       .catch(console.log);
   }
 
-  // === ТРЕНДЫ ПО ХОСТУ ЗА ПЕРИОД ===
-  /**
-   * Получить все numeric-item'ы хоста и их тренды за период.
-   * timeFrom/timeTill — unix time (секунды).
-   * Возвращает:
-   *   {
-   *     items: [...],                 // массив item'ов (только numeric)
-   *     trendsByItemId: { [id]: [...] } // массив записей trend для каждого itemid
-   *   }
-   */
+  // ===== ПОИСК ХОСТОВ ПО DESCRIPTION (подстрока) =====
+  async searchHostsByDescription(authToken, server, searchText, opts = {}) {
+    const { limit = 5000 } = opts;
+
+    if (!searchText || !String(searchText).trim()) {
+      return { result: [] };
+    }
+
+    // Zabbix API: host.get умеет search по description
+    // searchWildcardsEnabled позволяет использовать * ? если нужно
+    const result = await this.rpc({
+      server,
+      auth: authToken,
+      method: "host.get",
+      params: {
+        output: ["hostid", "host", "name", "description", "status"],
+        selectInterfaces: ["interfaceid", "ip"],
+        search: {
+          description: String(searchText).trim(),
+        },
+        searchByAny: true,
+        searchWildcardsEnabled: true,
+        // только включённые хосты, если нужно:
+        // filter: { status: 0 },
+        limit,
+      },
+      id: 45001,
+      timeoutMs: 20000,
+    });
+
+    return { result: result || [] };
+  }
+
+  // Поиск триггеров по UI-полю Description (это trigger.comments)
+  async searchTriggersByComments(authToken, server, searchText, opts = {}) {
+    const {
+      limit = 2000, // разумный дефолт
+      startSearch = 0, // для пагинации
+      includeHosts = true,
+      includeTags = false, // теги обычно не нужны и утяжеляют
+      onlyEnabled = false, // при желании
+      timeoutMs = 20000,
+    } = opts;
+
+    const raw = String(searchText ?? "").trim();
+    if (!raw) return { result: [] };
+
+    // Если пользователь сам не указал wildcard — делаем contains: *text*
+    const hasWildcard = raw.includes("*") || raw.includes("?");
+    const pattern = hasWildcard ? raw : `*${raw}*`;
+
+    const params = {
+      output: ["triggerid", "description", "comments", "priority", "status"],
+      search: { comments: pattern },
+      searchByAny: true,
+      searchWildcardsEnabled: true,
+      expandDescription: true,
+      sortfield: "priority",
+      sortorder: "DESC",
+      limit,
+      // пагинация: offset
+      startSearch,
+      ...(onlyEnabled ? { filter: { status: 0 } } : {}),
+      ...(includeHosts ? { selectHosts: ["hostid", "name"] } : {}),
+      ...(includeTags ? { selectTags: "extend" } : {}),
+    };
+
+    const result = await this.rpc({
+      server,
+      auth: authToken,
+      method: "trigger.get",
+      params,
+      id: 46011 + startSearch,
+      timeoutMs,
+    });
+
+    return { result: result || [] };
+  }
+
+  // ===== ОБНОВИТЬ DESCRIPTION У ХОСТА =====
+  async updateHostDescription(authToken, server, hostid, description) {
+    if (!hostid) throw new Error("hostid is required");
+
+    const result = await this.rpc({
+      server,
+      auth: authToken,
+      method: "host.update",
+      params: {
+        hostid: String(hostid),
+        description: String(description ?? ""),
+      },
+      id: 45002,
+      timeoutMs: 20000,
+    });
+
+    return result;
+  }
+
+  // Обновление UI-поля Description (это trigger.comments)
+  async updateTriggerComments(authToken, server, triggerid, comments) {
+    if (!triggerid) throw new Error("triggerid is required");
+
+    return this.rpc({
+      server,
+      auth: authToken,
+      method: "trigger.update",
+      params: {
+        triggerid: String(triggerid),
+        comments: String(comments ?? ""),
+      },
+      id: 46012,
+      timeoutMs: 20000,
+    });
+  }
+
   async getHostTrendsForPeriod(authToken, server, hostId, timeFrom, timeTill) {
     const from = Number(timeFrom);
     const till = Number(timeTill);
@@ -882,7 +975,6 @@ class Api {
       throw new Error("Неверный диапазон времени");
     }
 
-    // 1) Все item'ы хоста
     const items = await this.rpc({
       server,
       auth: authToken,
@@ -896,7 +988,6 @@ class Api {
       timeoutMs: 20000,
     });
 
-    // 2) Только numeric (value_type 0 и 3)
     const numericItems = (items || []).filter((it) => {
       const vt = String(it.value_type);
       return vt === "0" || vt === "3";
@@ -907,8 +998,6 @@ class Api {
     }
 
     const itemIds = numericItems.map((i) => i.itemid);
-
-    // 3) trend.get по чанкам, чтобы не упереться в лимиты
     const chunkSize = 100;
     const allTrends = [];
 
@@ -920,7 +1009,14 @@ class Api {
           auth: authToken,
           method: "trend.get",
           params: {
-            output: ["itemid", "clock", "num", "value_min", "value_avg", "value_max"],
+            output: [
+              "itemid",
+              "clock",
+              "num",
+              "value_min",
+              "value_avg",
+              "value_max",
+            ],
             itemids: slice,
             time_from: from,
             time_till: till,
@@ -939,7 +1035,6 @@ class Api {
       }
     }
 
-    // 4) Группировка по itemid
     const trendsByItemId = {};
     for (const t of allTrends) {
       if (!t?.itemid) continue;
@@ -949,10 +1044,9 @@ class Api {
 
     return { items: numericItems, trendsByItemId };
   }
-   // Приведение value_type item'а к типу history (как в БД)
+
   _valueTypeToHistoryType(vt) {
     const n = Number(vt);
-    // 0 - float, 1 - char, 2 - log, 3 - uint, 4 - text
     if (n === 0) return 0;
     if (n === 1) return 1;
     if (n === 2) return 2;
@@ -961,27 +1055,13 @@ class Api {
     return 0;
   }
 
-    /**
-   * Полная выгрузка history по всем item'ам хоста за период.
-   *
-   * timeFrom / timeTill — unix time (секунды).
-   * opts:
-   *   - concurrency      (сколько запросов history.get одновременно)
-   *   - limitPerItem     (лимит записей history на один item — упирается в api_limit)
-   *
-   * Возвращает:
-   *   {
-   *     items: [...],               // массив item'ов с максимальной инфой
-   *     historyByItemId: { [itemid]: [ { clock, value, ns, itemid }, ... ] }
-   *   }
-   */
   async getHostItemsHistoryFull(
     authToken,
     server,
     hostId,
     timeFrom,
     timeTill,
-    opts = {}
+    opts = {},
   ) {
     const from = Number(timeFrom);
     const till = Number(timeTill);
@@ -990,13 +1070,8 @@ class Api {
       throw new Error("Неверный диапазон времени");
     }
 
-    const {
-      concurrency = 3,
-      limitPerItem = 100000, // максимально, дальше упрёшься в api_limit Zabbix
-      timeoutMs = 20000,
-    } = opts;
+    const { concurrency = 3, limitPerItem = 100000, timeoutMs = 20000 } = opts;
 
-    // 1) Забираем все item'ы хоста, максимально детально
     const items = await this.rpc({
       server,
       auth: authToken,
@@ -1017,7 +1092,7 @@ class Api {
         ],
         selectApplications: ["applicationid", "name"],
         selectTags: "extend",
-        selectValueMap: "extend", // если версия Zabbix поддерживает
+        selectValueMap: "extend",
         sortfield: "name",
       },
       id: 31001,
@@ -1072,10 +1147,7 @@ class Api {
     };
 
     const workers = [];
-    const workerCount = Math.max(
-      1,
-      Math.min(concurrency, items.length)
-    );
+    const workerCount = Math.max(1, Math.min(concurrency, items.length));
     for (let i = 0; i < workerCount; i++) {
       workers.push(worker());
     }
@@ -1083,12 +1155,11 @@ class Api {
 
     return { items, historyByItemId };
   }
-
 }
 
 export const api = new Api({
   headers: {
     "Content-Type": "application/json",
-    // "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": "*",
   },
 });

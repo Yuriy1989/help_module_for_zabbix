@@ -6,6 +6,27 @@ version 1.0.0
 Модуль позволяет:
 1. Выводить статистику по сервисам за выбранный период.
 2. Выгружать отчеты по Hosts, Groups, Templates.
+3. Проверять инциденты Jira и контролировать заполненность обязательных полей.
+
+# Новый раздел Jira
+
+В приложение добавлена страница `/jiraIncidents`.
+
+Она умеет:
+1. Подключаться к Jira по REST API.
+2. Искать инциденты по JQL.
+3. Проверять заполненность полей:
+   - Вид инцидента
+   - Характер неисправности
+   - Причина сбоя
+   - Причины инцидента
+   - Предпринятые меры по устранению инцидента
+   - MTTR
+4. Показывать сводную таблицу по каждому инциденту.
+
+Подробный разбор логики находится в файле:
+
+- [docs/JIRA_INCIDENTS_GUIDE.md](./docs/JIRA_INCIDENTS_GUIDE.md)
 
 # Установка самого приложения написанного на React (можно встроить как в виде модуля в zabbix, так и использоваться как отдельное веб приложение). Разворчивать приложение будем в Docker.
 1. Устанавливаем Docker и Docker-compose на сервере zabbix или на любом другом в Вашей инфраструктуре.
@@ -152,3 +173,143 @@ HTML;
       - /usr/local/openresty/nginx/conf/ssl.crt:/etc/nginx/certs/server.crt:ro
       - /usr/local/openresty/nginx/conf/ssl.key:/etc/nginx/certs/server.key:ro 
 ```
+
+# Запуск в production через контейнеры
+
+Ниже инструкция именно для production-сборки, когда React собирается в статические файлы, а отдачей занимается nginx внутри контейнера.
+
+## 1. Подготовить сервер
+
+На сервере должны быть установлены:
+
+- Docker
+- Docker Compose
+
+Пример для Ubuntu:
+
+```bash
+curl -fsSL https://get.docker.com -o get-docker.sh
+sudo sh get-docker.sh
+sudo apt-get install -y docker-compose-plugin
+```
+
+## 2. Клонировать проект
+
+```bash
+git clone https://github.com/Yuriy1989/web_api_for_zabbix.git
+cd web_api_for_zabbix
+```
+
+## 3. Проверить docker-compose.yml
+
+В проекте уже есть production-конфигурация:
+
+- собирается образ из `Dockerfile`
+- внутри контейнера запускается nginx
+- наружу публикуется порт `4001`
+- сертификаты монтируются в контейнер как read-only volume
+
+Текущая схема:
+
+```text
+Хостовая машина
+  |
+  +-- docker-compose.yml
+  |
+  +-- SSL сертификаты:
+      /usr/local/openresty/nginx/conf/ssl.crt
+      /usr/local/openresty/nginx/conf/ssl.key
+  |
+  v
+Контейнер frontendzabbix
+  |
+  +-- nginx
+  +-- собранный React build
+  +-- proxy /jira-api -> Jira
+```
+
+## 4. Убедиться, что сертификаты существуют
+
+Сейчас контейнер ожидает эти файлы на хосте:
+
+```bash
+/usr/local/openresty/nginx/conf/ssl.crt
+/usr/local/openresty/nginx/conf/ssl.key
+```
+
+Если пути у вас другие, измените их в `docker-compose.yml`.
+
+## 5. Собрать и запустить контейнер
+
+```bash
+sudo docker compose up --build -d
+```
+
+Если у вас старая версия compose:
+
+```bash
+sudo docker-compose up --build -d
+```
+
+## 6. Проверить, что контейнер запустился
+
+```bash
+sudo docker ps
+```
+
+В списке должен быть контейнер `frontendzabbix`.
+
+## 7. Проверить логи
+
+Если контейнер не поднялся:
+
+```bash
+sudo docker compose logs -f
+```
+
+или:
+
+```bash
+sudo docker-compose logs -f
+```
+
+## 8. Открыть приложение
+
+После запуска приложение будет доступно по адресу сервера на порту `4001`.
+
+Пример:
+
+```text
+https://<IP-или-DNS-имя-сервера>:4001
+```
+
+## 9. Как обновить production
+
+После изменений в коде:
+
+```bash
+git pull
+sudo docker compose up --build -d
+```
+
+## 10. Как остановить
+
+```bash
+sudo docker compose down
+```
+
+## Что важно для Jira в production
+
+В production запросы Jira идут не напрямую из браузера в Jira, а через nginx proxy:
+
+```text
+/jira-api/rest/api/2/search
+        |
+        v
+https://jira.vseinstrumenti.ru/rest/api/2/search
+```
+
+Это сделано для двух целей:
+
+1. Обойти CORS-ограничения браузера.
+2. Оставить единый frontend-origin для клиента.

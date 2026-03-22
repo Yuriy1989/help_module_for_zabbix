@@ -1,0 +1,12 @@
+.jira-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.jira-monitor-grid .ant-input-group-wrapper,
+.jira-monitor-grid .ant-input-affix-wrapper,
+.jira-monitor-grid .ant-input-password,
+.jira-monitor-grid .ant-input {
+  width: 100%;
+}

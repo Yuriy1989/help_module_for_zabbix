@@ -13,6 +13,8 @@ import ReportLoop from "../../pages/reportLoop";
 import Macros from "../../pages/macros";
 import ReportTrends from "../../pages/reportTrends";
 import ReportTemplatesCheck from "../../pages/reportTemplatesCheck";
+import ReportJiraIncidents from "../../pages/reportJiraIncidents";
+import DescriptionReplace from "../../pages/descriptionReplace";
 
 function App() {
   return (
@@ -31,6 +33,8 @@ function App() {
           <Route path="/macros" element={<Macros />} />
           <Route path="/reportsTrends" element={<ReportTrends />} />
           <Route path="/reportsTemplatesCheck" element={<ReportTemplatesCheck />} />
+          <Route path="/jiraIncidents" element={<ReportJiraIncidents />} />
+          <Route path="/descriptionReplace" element={<DescriptionReplace />} />
         </Routes>
       </ConfigProvider>
     </>
