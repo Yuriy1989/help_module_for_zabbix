@@ -4,13 +4,17 @@
 
 .Header-header {
   background-color: #0e1d3a;
-  height: 50px;
+  height: 48px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: calc(10px + 2vmin);
-  color: white;
+}
+
+.Header-logo {
+  display: block;
+  width: min(520px);
+  height: auto;
+  object-fit: contain;
 }
 
 .main .table{

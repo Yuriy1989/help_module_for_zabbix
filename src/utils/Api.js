@@ -1045,6 +1045,197 @@ class Api {
     return { items: numericItems, trendsByItemId };
   }
 
+  async getHostItems(authToken, server, hostId, opts = {}) {
+    if (!hostId) {
+      throw new Error("hostId is required");
+    }
+
+    const { timeoutMs = 20000 } = opts;
+
+    const items = await this.rpc({
+      server,
+      auth: authToken,
+      method: "item.get",
+      params: {
+        hostids: [hostId],
+        output: [
+          "itemid",
+          "name",
+          "key_",
+          "value_type",
+          "description",
+          "units",
+          "delay",
+          "status",
+          "type",
+          "valuemapid",
+        ],
+        sortfield: "name",
+      },
+      id: 30051,
+      timeoutMs,
+    });
+
+    return Array.isArray(items) ? items : [];
+  }
+
+  async getItemTrendsForPeriod(
+    authToken,
+    server,
+    items,
+    timeFrom,
+    timeTill,
+    opts = {},
+  ) {
+    const from = Number(timeFrom);
+    const till = Number(timeTill);
+
+    if (!Number.isFinite(from) || !Number.isFinite(till) || from >= till) {
+      throw new Error("Неверный диапазон времени");
+    }
+
+    const { timeoutMs = 20000, chunkSize = 100 } = opts;
+    const safeItems = Array.isArray(items) ? items : [];
+    const numericItems = safeItems.filter((it) => {
+      const vt = String(it?.value_type);
+      return (vt === "0" || vt === "3") && it?.itemid;
+    });
+
+    if (!numericItems.length) {
+      return { items: [], trendsByItemId: {} };
+    }
+
+    const itemIds = numericItems.map((item) => item.itemid);
+    const allTrends = [];
+
+    for (let i = 0; i < itemIds.length; i += chunkSize) {
+      const slice = itemIds.slice(i, i + chunkSize);
+
+      try {
+        const part = await this.rpc({
+          server,
+          auth: authToken,
+          method: "trend.get",
+          params: {
+            output: [
+              "itemid",
+              "clock",
+              "num",
+              "value_min",
+              "value_avg",
+              "value_max",
+            ],
+            itemids: slice,
+            time_from: from,
+            time_till: till,
+            sortfield: "clock",
+            sortorder: "ASC",
+          },
+          id: 30052 + i,
+          timeoutMs,
+        });
+
+        if (Array.isArray(part)) {
+          allTrends.push(...part);
+        }
+      } catch (e) {
+        console.error("Ошибка trend.get для чанка", e);
+      }
+    }
+
+    const trendsByItemId = {};
+    for (const trend of allTrends) {
+      if (!trend?.itemid) continue;
+      if (!trendsByItemId[trend.itemid]) {
+        trendsByItemId[trend.itemid] = [];
+      }
+      trendsByItemId[trend.itemid].push(trend);
+    }
+
+    return {
+      items: numericItems,
+      trendsByItemId,
+    };
+  }
+
+  async getItemsHistoryForPeriod(
+    authToken,
+    server,
+    items,
+    timeFrom,
+    timeTill,
+    opts = {},
+  ) {
+    const from = Number(timeFrom);
+    const till = Number(timeTill);
+
+    if (!Number.isFinite(from) || !Number.isFinite(till) || from >= till) {
+      throw new Error("Неверный диапазон времени");
+    }
+
+    const {
+      concurrency = 3,
+      limitPerItem = 100000,
+      timeoutMs = 20000,
+    } = opts;
+
+    const safeItems = Array.isArray(items) ? items.filter((item) => item?.itemid) : [];
+    if (!safeItems.length) {
+      return { items: [], historyByItemId: {} };
+    }
+
+    const queue = [...safeItems];
+    const historyByItemId = {};
+    let idx = 0;
+
+    const worker = async () => {
+      while (queue.length) {
+        const item = queue.shift();
+        const itemid = item?.itemid;
+        if (!itemid) continue;
+
+        const historyType = this._valueTypeToHistoryType(item.value_type);
+
+        try {
+          const history = await this.rpc({
+            server,
+            auth: authToken,
+            method: "history.get",
+            params: {
+              output: "extend",
+              itemids: [itemid],
+              time_from: from,
+              time_till: till,
+              history: historyType,
+              sortfield: "clock",
+              sortorder: "ASC",
+              limit: limitPerItem,
+            },
+            id: 30080 + idx++,
+            timeoutMs,
+          });
+
+          historyByItemId[itemid] = Array.isArray(history) ? history : [];
+        } catch (e) {
+          console.error("Ошибка history.get для item", itemid, e);
+          historyByItemId[itemid] = [];
+        }
+      }
+    };
+
+    const workers = [];
+    const workerCount = Math.max(1, Math.min(concurrency, safeItems.length));
+    for (let i = 0; i < workerCount; i += 1) {
+      workers.push(worker());
+    }
+    await Promise.all(workers);
+
+    return {
+      items: safeItems,
+      historyByItemId,
+    };
+  }
+
   _valueTypeToHistoryType(vt) {
     const n = Number(vt);
     if (n === 0) return 0;

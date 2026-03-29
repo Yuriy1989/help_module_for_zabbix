@@ -2,7 +2,7 @@ import { Routes, Route } from "react-router";
 import { ConfigProvider } from "antd";
 import ru_RU from "antd/locale/ru_RU";
 import Header from "../header/header";
-import Replaces from "../../pages/replaces";
+// import Replaces from "../../pages/replaces";
 import Report from "../../pages/reportServices";
 import Analysis from "../analysis/analysis";
 import ReportsTemplates from "../../pages/reportsTemplates";
@@ -15,6 +15,8 @@ import ReportTrends from "../../pages/reportTrends";
 import ReportTemplatesCheck from "../../pages/reportTemplatesCheck";
 import ReportJiraIncidents from "../../pages/reportJiraIncidents";
 import DescriptionReplace from "../../pages/descriptionReplace";
+import MacrosInfraCheck from "../../pages/macrosInfraCheck";
+import Home from "../../pages/home";
 
 function App() {
   return (
@@ -22,15 +24,17 @@ function App() {
       <ConfigProvider locale={ru_RU}>
         <Header />
         <Routes>
-          <Route path="/" element={<Analysis />} />
+          <Route path="/" element={<Home />} />
+          <Route path="/analysis" element={<Analysis />} />
           <Route path="/reportsServices" element={<Report />} />
           <Route path="/reportsTemplates" element={<ReportsTemplates />} />
           <Route path="/reportsScripts" element={<ReportsScripts />} />
           <Route path="/reportsGroups" element={<ReportsGroups />} />
-          <Route path="/replaces" element={<Replaces />} />
+          {/* <Route path="/replaces" element={<Replaces />} /> */}
           <Route path="/reportsError" element={<ReportError />} />
           <Route path="/reportsLoop" element={<ReportLoop />} />
           <Route path="/macros" element={<Macros />} />
+          <Route path="/macrosInfraCheck" element={<MacrosInfraCheck />} />
           <Route path="/reportsTrends" element={<ReportTrends />} />
           <Route path="/reportsTemplatesCheck" element={<ReportTemplatesCheck />} />
           <Route path="/jiraIncidents" element={<ReportJiraIncidents />} />

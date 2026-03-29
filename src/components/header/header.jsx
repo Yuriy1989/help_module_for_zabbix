@@ -1,4 +1,5 @@
 import MainMenu from "../mainMenu/mainMenu";
+import headerLogo from "../../assets/header-logo.png";
 import "./Header.css";
 
 const Header = () => {
@@ -6,7 +7,7 @@ const Header = () => {
     <>
       <div className="Header">
         <header className="Header-header">
-          <p>Web API for zabbix</p>
+          <img className="Header-logo" src={headerLogo} alt="Web API for Zabbix" />
         </header>
         <MainMenu />
       </div>
