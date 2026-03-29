@@ -177,6 +177,44 @@ body {
   margin-top: 4px;
 }
 
+.actions-layout {
+  display: grid;
+  gap: 16px;
+}
+
+.actions-group {
+  padding: 16px;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.9), rgba(11, 18, 33, 0.92));
+}
+
+.actions-group--accent {
+  border-color: rgba(124, 58, 237, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.08);
+}
+
+.actions-group__header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.actions-group .ant-space {
+  row-gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .actions-group {
+    padding: 14px;
+  }
+
+  .actions-group .ant-segmented {
+    max-width: 100%;
+  }
+}
+
 @keyframes funny-spin {
   to { transform: rotate(360deg); }
 }

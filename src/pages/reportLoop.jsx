@@ -888,69 +888,89 @@ const ReportLoop = () => {
           <Title level={5} style={{ marginTop: 0 }}>
             Действия
           </Title>
-          <Space wrap>
-            <Button type="primary" onClick={HandleGetGroups}>
-              Загрузить группы
-            </Button>
-            <Select
-              placeholder="Выберите группу"
-              mode="multiple"
-              showSearch
-              filterOption={(input, option) =>
-                option.children.toLowerCase().includes(input.toLowerCase())
-              }
-              allowClear
-              style={{ minWidth: 280 }}
-              value={selectedValueGroup}
-              onChange={setSelectedValueGroup}
-            >
-              {groups?.map((item) => (
-                <Option
-                  key={item.groupid}
-                  value={item.groupid}
-                  label={item.name}
+          <div className="actions-layout">
+            <div className="actions-group">
+              <div className="actions-group__header">
+                <Text strong>События по выбранным группам</Text>
+                <Text type="secondary">
+                  Отдельный запрос только для выбранных групп хостов.
+                </Text>
+              </div>
+
+              <Space wrap>
+                <Button type="primary" onClick={HandleGetGroups}>
+                  Загрузить группы
+                </Button>
+                <Select
+                  placeholder="Выберите группу"
+                  mode="multiple"
+                  showSearch
+                  filterOption={(input, option) =>
+                    option.children.toLowerCase().includes(input.toLowerCase())
+                  }
+                  allowClear
+                  style={{ minWidth: 280 }}
+                  value={selectedValueGroup}
+                  onChange={setSelectedValueGroup}
                 >
-                  {item.name}
-                </Option>
-              ))}
-            </Select>
-            <Button
-              onClick={HandleGetAlertsInLoop}
-              disabled={(selectedValueGroup?.length ?? 0) === 0}
-            >
-              Выполнить запрос (по группам)
-            </Button>
+                  {groups?.map((item) => (
+                    <Option
+                      key={item.groupid}
+                      value={item.groupid}
+                      label={item.name}
+                    >
+                      {item.name}
+                    </Option>
+                  ))}
+                </Select>
+                <Button
+                  onClick={HandleGetAlertsInLoop}
+                  disabled={(selectedValueGroup?.length ?? 0) === 0}
+                >
+                  Выполнить запрос по группам
+                </Button>
+              </Space>
+            </div>
 
-            <Divider type="vertical" style={{ borderColor: "#334155" }} />
+            <div className="actions-group actions-group--accent">
+              <div className="actions-group__header">
+                <Text strong>События по всем хостам</Text>
+                <Text type="secondary">
+                  Общий запрос по всем хостам с разбивкой и учетом MM.
+                </Text>
+              </div>
 
-            <Segmented
-              value={splitMode}
-              onChange={setSplitMode}
-              options={[
-                { label: "Итого", value: "total" },
-                { label: "По дням", value: "daily" },
-                { label: "По месяцам", value: "monthly" },
-              ]}
-            />
+              <Space wrap>
+                <Segmented
+                  value={splitMode}
+                  onChange={setSplitMode}
+                  options={[
+                    { label: "Итого", value: "total" },
+                    { label: "По дням", value: "daily" },
+                    { label: "По месяцам", value: "monthly" },
+                  ]}
+                />
 
-            <Checkbox
-              checked={includeMM}
-              onChange={(e) => setIncludeMM(e.target.checked)}
-            >
-              Учитывать события в MM (для агрегатов и модалки)
-            </Checkbox>
+                <Checkbox
+                  checked={includeMM}
+                  onChange={(e) => setIncludeMM(e.target.checked)}
+                >
+                  Учитывать события в MM (для агрегатов и модалки)
+                </Checkbox>
 
-            <Button
-              type="primary"
-              onClick={handleAllHostsCounts}
-              disabled={
-                !(dateRange?.[0] && dateRange?.[1]) ||
-                (selectedValues?.length ?? 0) === 0
-              }
-            >
-              Выполнить запрос (все хосты)
-            </Button>
-          </Space>
+                <Button
+                  type="primary"
+                  onClick={handleAllHostsCounts}
+                  disabled={
+                    !(dateRange?.[0] && dateRange?.[1]) ||
+                    (selectedValues?.length ?? 0) === 0
+                  }
+                >
+                  Выполнить запрос по всем хостам
+                </Button>
+              </Space>
+            </div>
+          </div>
         </Card>
 
         {/* ====== РЕЗУЛЬТАТЫ: ВСЕ ХОСТЫ ====== */}

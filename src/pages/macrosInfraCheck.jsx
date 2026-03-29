@@ -1177,8 +1177,7 @@ const MacrosInfraCheck = () => {
         >
           <Space direction="vertical" size="middle" style={{ display: "flex" }}>
             <Text style={{ color: "#cbd5e1" }}>
-              Страница сверяет физические серверы по вашим правилам категорий и показывает,
-              какие хосты не попали ни в один блок.
+              Инвентаризация физических серверов
             </Text>
             <Text type="secondary">
               Источник данных: <Text code>{ZABBIX_SERVER}</Text>
@@ -1220,8 +1219,7 @@ const MacrosInfraCheck = () => {
               coveragePercent={physicalCoveragePercent}
               diagnosticText={
                 <>
-                  Диагностика `Офисы + склады`: после `host.get` с `Organization_Service not contains infra-bckp`
-                  получено <Text strong>{officePreRegexCount}</Text>, после regex по `host` осталось{" "}
+                  Диагностика `Офисы + склады` <Text strong>{officePreRegexCount}</Text>, после regex по `host` осталось{" "}
                   <Text strong>{officeHosts.length}</Text>.
                 </>
               }
@@ -1266,8 +1264,7 @@ const MacrosInfraCheck = () => {
         >
           <Space direction="vertical" size="middle" style={{ display: "flex" }}>
             <Text style={{ color: "#cbd5e1" }}>
-              Для ВМ страница считает все `type=virtual`, раскладывает их по вашим категориям и
-              показывает сверку между `host.get` в Zabbix и агрегатами Vrops.
+              Инвентаризация ВМ, считает все ВМ из zabbix с тегом `type=virtual`, и сравнивается с информацией из Vrops.
             </Text>
             <Text type="secondary">
               Vrops host: <Text code>{VROPS_METRICS_HOST}</Text>
@@ -1336,12 +1333,11 @@ const MacrosInfraCheck = () => {
               title="Категоризация виртуальных машин"
               summary={virtualSummary}
               coveragePercent={virtualCoveragePercent}
-              diagnosticText={`Верхние карточки и таблица Vrops ↔ Zabbix считаются по отдельным host.get запросам. Этот блок ниже показывает именно диагностику локальной категоризации страницы: найдено Vrops item с \`total_*\`: ${virtualVropsItems.length}. DEV-test отдельным запросом host.get: ${virtualDevTestQueryCount}. Management backup query: ${virtualManagementBackupQueryCount}.`}
-            />
+           />
 
             <Card
               size="small"
-              title={<Text strong>Сверка Vrops ↔ Zabbix по виртуальным машинам</Text>}
+              title={<Text strong>Сверка Vrops с Zabbix по виртуальным машинам</Text>}
               extra={<Tag color="purple">{virtualMetricRows.length}</Tag>}
             >
               <Table
