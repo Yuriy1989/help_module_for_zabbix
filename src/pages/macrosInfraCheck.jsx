@@ -31,13 +31,29 @@ const MGMT_CLUSTERS = [
 
 const DEV_CLUSTERS = ["ClusterOX1-02", "ClusterOX1-03", "DC4-Cluster01", "DC4-Cluster02"];
 const DEV_VM_CLUSTERS = ["ClusterOX1-02", "ClusterOX1-03"];
+const EXCLUDED_VM_LOCATIONS = ["ngcloud", "itglobal", "o2-cloud"];
 const PROD_VM_CLUSTERS = [
   "DC1-Cluster01",
-  "DC1-Cluster02-vcenter03",
   "DC2-Cluster01",
-  "DC2-Cluster02-vcenter03",
   "DC3-Cluster01",
-  "DC3-Cluster02-vcenter03",
+];
+const PROD_PHYSICAL_CLUSTERS = [
+  "DC1-Cluster01",
+  "DC2-Cluster01",
+  "DC2-Cluster02",
+  "DC3-Cluster01",
+  "DC3-Cluster02",
+  "dc1-esxi212.vseinstrumenti.ru",
+  "dc3-esxi125.vseinstrumenti.ru",
+];
+const PROD_HVHOST_CLUSTERS = [
+  "DC2-Cluster01",
+  "DC1-Cluster01",
+  "DC3-Cluster01",
+  "DC3-Cluster02",
+  "DC2-Cluster02",
+  "dc1-esxi212.vseinstrumenti.ru",
+  "dc3-esxi125.vseinstrumenti.ru",
 ];
 const OFFICE_VM_CLUSTERS = [
   "ClusterKVR-01",
@@ -50,6 +66,7 @@ const OFFICE_VM_CLUSTERS = [
   "ClusterVLAD-02",
   "ClusterNNOV-02",
 ];
+const OFFICE_PHYSICAL_HOSTS = ["dmd-zabbix-host01"];
 const DEV_TEST_HV_NAMES = [
   "dc1-esxi003",
   "dc2-esxi003",
@@ -58,8 +75,6 @@ const DEV_TEST_HV_NAMES = [
   "dc2-esxi004",
   "dc3-esxi004",
 ];
-const OFFICES_HOST_RE = /^(chash|dmd|kvr|msk|nnov|nnv|spb|vlad|vld).*$/i;
-const PROD_HOST_RE = /^(dc1|ox1|dc2|ox2|dc3|u8).*$/i;
 const VROPS_METRICS_HOST = "infra-dcservices vrops metrics";
 
 const statGridStyle = {
@@ -76,18 +91,38 @@ const summaryGridStyle = {
 };
 
 const getTagValues = (host, tagName) =>
-  (host?.tags || [])
-    .filter((tag) => tag.tag === tagName)
-    .map((tag) => String(tag.value ?? ""));
+  {
+    const normalizedTagName = String(tagName ?? "").toLowerCase();
+    return (host?.tags || [])
+      .filter((tag) => String(tag.tag ?? "").toLowerCase() === normalizedTagName)
+      .map((tag) => String(tag.value ?? ""));
+  };
 
 const hasTagValue = (host, tagName, value) =>
   getTagValues(host, tagName).some((tagValue) => tagValue === value);
+
+const hasTagValueCi = (host, tagName, value) => {
+  const expected = String(value ?? "").toLowerCase();
+  return getTagValues(host, tagName).some(
+    (tagValue) => String(tagValue ?? "").toLowerCase() === expected,
+  );
+};
 
 const hasAnyTagValue = (host, tagName, values) =>
   getTagValues(host, tagName).some((tagValue) => values.includes(tagValue));
 
 const hasTag = (host, tagName) =>
-  (host?.tags || []).some((tag) => tag.tag === tagName);
+  (host?.tags || []).some(
+    (tag) => String(tag.tag ?? "").toLowerCase() === String(tagName ?? "").toLowerCase(),
+  );
+
+const hasInfraName = (host, names) => {
+  const aliases = new Set(
+    [...buildInfraNameAliases(host?.host), ...buildInfraNameAliases(host?.name)],
+  );
+
+  return names.some((name) => aliases.has(normalizeInfraName(name)));
+};
 
 const formatTags = (host) => {
   const tags = host?.tags || [];
@@ -128,26 +163,155 @@ const clusterTags = (clusters) =>
     operator: 1,
   }));
 
-const buildPhysicalSections = (hosts) => {
-  const management = hosts.filter(
+const buildOfficeVmQueryTags = () => [
+  ...clusterTags(OFFICE_VM_CLUSTERS),
+  {
+    tag: "type",
+    value: "virtual",
+    operator: 1,
+  },
+  {
+    tag: "Organization_Service",
+    value: "infra-bckp",
+    operator: 3,
+  },
+  {
+    tag: "Organization_Service",
+    operator: 5,
+  },
+];
+
+const buildDevVmQueryTags = () => [
+  ...clusterTags(["ClusterOX1-02", "ClusterOX1-03", "DC4-Cluster01"]),
+  {
+    tag: "type",
+    value: "virtual",
+    operator: 1,
+  },
+  {
+    tag: "Organization_Service",
+    value: "infra-bckp",
+    operator: 3,
+  },
+  {
+    tag: "Organization_Service",
+    operator: 5,
+  },
+];
+
+const buildManagementVmClusterQueryTags = () => [
+  ...clusterTags(MGMT_CLUSTERS),
+  {
+    tag: "type",
+    value: "virtual",
+    operator: 1,
+  },
+];
+
+const buildManagementVmBackupQueryTags = () => [
+  { tag: "Organization_Service", value: "infra-bckp", operator: 1 },
+  { tag: "VMNAME", operator: 4 },
+];
+
+const buildProdVmClusterQueryTags = () => [
+  ...clusterTags(PROD_VM_CLUSTERS),
+  {
+    tag: "type",
+    value: "virtual",
+    operator: 1,
+  },
+  {
+    tag: "service",
+    value: "infra-bckp",
+    operator: 3,
+  },
+  {
+    tag: "service",
+    operator: 5,
+  },
+  {
+    tag: "location",
+    value: "o2-cloud",
+    operator: 3,
+  },
+  {
+    tag: "location",
+    operator: 5,
+  },
+];
+
+const buildProdVmZoneQueryTags = () => [
+  {
+    tag: "zone",
+    value: "3dc",
+    operator: 1,
+  },
+  {
+    tag: "type",
+    value: "virtual",
+    operator: 1,
+  },
+  {
+    tag: "service",
+    value: "infra-bckp",
+    operator: 3,
+  },
+  {
+    tag: "service",
+    operator: 5,
+  },
+  {
+    tag: "location",
+    value: "o2-cloud",
+    operator: 3,
+  },
+  {
+    tag: "location",
+    operator: 5,
+  },
+];
+
+const buildPhysicalSections = (hosts, officeHosts) => {
+  const officeIds = new Set((officeHosts || []).map((host) => String(host.hostid)));
+  const assignedIds = new Set();
+
+  const takeHosts = (predicate) => {
+    const selected = (hosts || []).filter((host) => {
+      const hostId = String(host?.hostid || "");
+      return hostId && !assignedIds.has(hostId) && predicate(host);
+    });
+
+    selected.forEach((host) => assignedIds.add(String(host.hostid)));
+    return selected;
+  };
+
+  const management = takeHosts(
     (host) =>
       hasTagValue(host, "Organization_Service", "infra-bckp") ||
       hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS),
   );
 
-  const devTest = hosts.filter((host) => hasTagValue(host, "dctest", "DEV-test"));
+  const devTest = takeHosts((host) => hasTagValue(host, "dctest", "DEV-test"));
 
-  const dev = hosts.filter(
+  const dev = takeHosts(
     (host) =>
-      hasAnyTagValue(host, "HVCLUSTER", DEV_CLUSTERS) && !hasTag(host, "VMNAME"),
+      (
+        hasAnyTagValue(host, "HVCLUSTER", DEV_CLUSTERS) ||
+        hasTagValueCi(host, "zone", "dev")
+      ) &&
+      !hasTag(host, "VMNAME"),
   );
 
-  const prod = hosts.filter(
+  const offices = takeHosts(
+    (host) => officeIds.has(String(host.hostid)) || hasInfraName(host, OFFICE_PHYSICAL_HOSTS),
+  );
+
+  const prod = takeHosts(
     (host) =>
-      PROD_HOST_RE.test(host.host || "") &&
-      !hasTagValue(host, "Organization_Service", "infra-bckp") &&
-      !hasAnyTagValue(host, "HVCLUSTER", [...MGMT_CLUSTERS, ...DEV_CLUSTERS]) &&
-      !hasTagValue(host, "dctest", "DEV-test"),
+      hasTagValue(host, "service", "active-mon") ||
+      hasTagValue(host, "service", "passive-mon") ||
+      hasTagValueCi(host, "ZONE", "3DC") ||
+      (hasAnyTagValue(host, "HVCLUSTER", PROD_PHYSICAL_CLUSTERS) && !hasTag(host, "VMNAME")),
   );
 
   return [
@@ -155,42 +319,86 @@ const buildPhysicalSections = (hosts) => {
     { key: "prod", title: "3DC-Prod", hosts: prod },
     { key: "dev", title: "DEV", hosts: dev },
     { key: "dev-test", title: "DEV-test", hosts: devTest },
+    { key: "offices", title: "Офисы + склады", hosts: offices },
     { key: "management", title: "Management + РК", hosts: management },
   ];
 };
 
-const buildVirtualSections = (hosts) => [
-  { key: "total", title: "Всего", hosts },
-  {
-    key: "prod",
-    title: "3DC-Prod",
-    hosts: hosts.filter((host) => hasAnyTagValue(host, "HVCLUSTER", PROD_VM_CLUSTERS)),
-  },
-  {
-    key: "dev",
-    title: "DEV",
-    hosts: hosts.filter((host) => hasAnyTagValue(host, "HVCLUSTER", DEV_VM_CLUSTERS)),
-  },
-  {
-    key: "dev-test",
-    title: "DEV-test",
-    hosts: hosts.filter((host) => hasAnyTagValue(host, "HVNAME", DEV_TEST_HV_NAMES)),
-  },
-  {
-    key: "offices",
-    title: "Офисы + склады",
-    hosts: hosts.filter((host) => hasAnyTagValue(host, "HVCLUSTER", OFFICE_VM_CLUSTERS)),
-  },
-  {
-    key: "management",
-    title: "Management + РК",
-    hosts: hosts.filter(
-      (host) =>
-        hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS) ||
-        (hasTagValue(host, "Organization_Service", "infra-bckp") && hasTag(host, "VMNAME")),
-    ),
-  },
-];
+const buildVirtualSections = (hosts, officeHosts, devHosts, managementHosts, prodHosts) => {
+  const officeIds = new Set((officeHosts || []).map((host) => String(host.hostid)));
+  const devIds = new Set((devHosts || []).map((host) => String(host.hostid)));
+  const managementIds = new Set((managementHosts || []).map((host) => String(host.hostid)));
+  const prodIds = new Set((prodHosts || []).map((host) => String(host.hostid)));
+
+  return [
+    { key: "total", title: "Всего", hosts },
+    {
+      key: "prod",
+      title: "3DC-Prod",
+      hosts: hosts.filter((host) => prodIds.has(String(host.hostid))),
+    },
+    {
+      key: "dev",
+      title: "DEV",
+      hosts: hosts.filter((host) => devIds.has(String(host.hostid))),
+    },
+    {
+      key: "dev-test",
+      title: "DEV-test",
+      hosts: hosts.filter((host) => hasAnyTagValue(host, "HVNAME", DEV_TEST_HV_NAMES)),
+    },
+    {
+      key: "offices",
+      title: "Офисы + склады",
+      hosts: hosts.filter((host) => officeIds.has(String(host.hostid))),
+    },
+    {
+      key: "management",
+      title: "Management + РК",
+      hosts: hosts.filter((host) => managementIds.has(String(host.hostid))),
+    },
+  ];
+};
+
+const DEV_HVHOST_CLUSTERS = ["ClusterOX1-02", "ClusterOX1-03", "DC4-Cluster01", "DC4-Cluster02"];
+const HYPERVISOR_TEMPLATE_ID = "25527";
+
+const buildVirtualizationSections = (hosts) => {
+  const assignedIds = new Set();
+
+  const takeHosts = (predicate) => {
+    const selected = (hosts || []).filter((host) => {
+      const hostId = String(host?.hostid || "");
+      return hostId && !assignedIds.has(hostId) && predicate(host);
+    });
+
+    selected.forEach((host) => assignedIds.add(String(host.hostid)));
+    return selected;
+  };
+
+  const management = takeHosts(
+    (host) =>
+      hasTagValue(host, "Organization_Service", "infra-bckp") ||
+      hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS),
+  );
+
+  const devTest = takeHosts((host) => hasTagValue(host, "dctest", "DEV-test"));
+
+  const dev = takeHosts((host) => hasAnyTagValue(host, "HVCLUSTER", DEV_HVHOST_CLUSTERS));
+
+  const offices = takeHosts((host) => hasAnyTagValue(host, "HVCLUSTER", OFFICE_VM_CLUSTERS));
+
+  const prod = takeHosts((host) => hasAnyTagValue(host, "HVCLUSTER", PROD_HVHOST_CLUSTERS));
+
+  return [
+    { key: "total", title: "Всего", hosts },
+    { key: "prod", title: "3DC-Prod", hosts: prod },
+    { key: "dev", title: "DEV", hosts: dev },
+    { key: "dev-test", title: "DEV-test", hosts: devTest },
+    { key: "offices", title: "Офисы + склады", hosts: offices },
+    { key: "management", title: "Management + РК", hosts: management },
+  ];
+};
 
 const buildCoverageSummary = (allHosts, sections) => {
   const categorySections = sections.filter((section) => section.key !== "total");
@@ -256,10 +464,18 @@ const buildHostExportRows = (hosts) =>
     hostid: host.hostid || "",
     host: host.host || "",
     name: host.name || "",
-    status: isHostEnabled(host) ? "Включен" : "Выключен",
-    hasAgent: hasAgentInterface(host) ? "Да" : "Нет",
-    inMaintenance: isInMaintenance(host) ? "Да" : "Нет",
-    tags: formatTags(host),
+    hvname: host.hvname || "",
+    virtualizationGroup: host.virtualizationGroup || "",
+    virtualizationHosts: host.virtualizationHosts || "",
+    virtualizationHostNames: host.virtualizationHostNames || "",
+    virtualizationHvClusters: host.virtualizationHvClusters || host.hvcluster || "",
+    redirectedTo: host.redirectedTo || "",
+    categories: host.categories || "",
+    status: (typeof host.enabled === "boolean" ? host.enabled : isHostEnabled(host)) ? "Включен" : "Выключен",
+    hasAgent: (typeof host.hasAgent === "boolean" ? host.hasAgent : hasAgentInterface(host)) ? "Да" : "Нет",
+    inMaintenance:
+      (typeof host.inMaintenance === "boolean" ? host.inMaintenance : isInMaintenance(host)) ? "Да" : "Нет",
+    tags: host.tagsText || formatTags(host),
   }));
 
 const downloadCsv = (rows, fileName) => {
@@ -287,6 +503,7 @@ const downloadCsv = (rows, fileName) => {
 
 const buildCountSections = (counts, hostLists = {}) => [
   { key: "total", title: "Всего", hosts: Array(counts.total || 0), exportHosts: hostLists.total || [] },
+  { key: "cloud", title: "Хосты в облаке", hosts: Array(counts.cloud || 0), exportHosts: hostLists.cloud || [] },
   { key: "prod", title: "3DC-Prod", hosts: Array(counts.prod || 0), exportHosts: hostLists.prod || [] },
   { key: "dev", title: "DEV", hosts: Array(counts.dev || 0), exportHosts: hostLists.dev || [] },
   {
@@ -308,6 +525,16 @@ const buildCountSections = (counts, hostLists = {}) => [
     exportHosts: hostLists.management || [],
   },
 ];
+
+const filterEnabledHosts = (hosts) => (hosts || []).filter((host) => isHostEnabled(host));
+const filterCloudVmHosts = (hosts) =>
+  (hosts || []).filter(
+    (host) =>
+      hasTagValue(host, "type", "virtual") &&
+      hasAnyTagValue(host, "location", EXCLUDED_VM_LOCATIONS),
+  );
+const filterExcludedVmLocations = (hosts) =>
+  (hosts || []).filter((host) => !hasAnyTagValue(host, "location", EXCLUDED_VM_LOCATIONS));
 
 const buildGroupedTagRows = (hosts, tagName) => {
   const groups = new Map();
@@ -352,6 +579,458 @@ const buildGroupedTagRows = (hosts, tagName) => {
     .sort((a, b) => b.count - a.count || a.tagValue.localeCompare(b.tagValue));
 };
 
+const buildHvClusterCategoryRows = (sections) => {
+  const groups = new Map();
+
+  (sections || [])
+    .filter((section) => section.key !== "total")
+    .forEach((section) => {
+      (section.hosts || []).forEach((host) => {
+        const clusterValues = getTagValues(host, "HVCLUSTER");
+        if (!clusterValues.length) return;
+
+        clusterValues.forEach((clusterValue) => {
+          const key = String(clusterValue || "—");
+          if (!groups.has(key)) {
+            groups.set(key, {
+              key,
+              hvcluster: key,
+              categories: new Set(),
+              hostIds: new Set(),
+              hostNames: [],
+              technicalHosts: [],
+            });
+          }
+
+          const current = groups.get(key);
+          current.categories.add(section.title);
+
+          const hostId = String(host.hostid || "");
+          if (!current.hostIds.has(hostId)) {
+            current.hostIds.add(hostId);
+            current.hostNames.push(host.name || host.host || "");
+            current.technicalHosts.push(host.host || host.name || "");
+          }
+        });
+      });
+    });
+
+  return [...groups.values()]
+    .map((group) => ({
+      key: group.key,
+      hvcluster: group.hvcluster,
+      categoryCount: group.categories.size,
+      categories: [...group.categories].sort().join(", "),
+      hostCount: group.hostIds.size,
+      hostNames: group.hostNames.join(", "),
+      technicalHosts: group.technicalHosts.join(", "),
+      isIntersecting: group.categories.size > 1,
+    }))
+    .sort((a, b) => Number(b.isIntersecting) - Number(a.isIntersecting) || b.hostCount - a.hostCount || a.hvcluster.localeCompare(b.hvcluster));
+};
+
+const buildPhysicalRuleRows = (hosts, officeHosts, sections) => {
+  const officeIds = new Set((officeHosts || []).map((host) => String(host.hostid)));
+  const sectionMap = new Map(
+    (sections || [])
+      .filter((section) => section.key !== "total")
+      .map((section) => [section.key, section]),
+  );
+
+  const buildRow = (key, group, rule, predicate, sectionKey) => {
+    const matchedHosts = (hosts || []).filter(predicate);
+    const finalHosts = matchedHosts.filter((host) =>
+      (sectionMap.get(sectionKey)?.hosts || []).some((sectionHost) => String(sectionHost.hostid) === String(host.hostid)),
+    );
+
+    return {
+      key,
+      group,
+      rule,
+      matchedCount: matchedHosts.length,
+      finalCount: finalHosts.length,
+      excludedByPriorityCount: matchedHosts.length - finalHosts.length,
+    };
+  };
+
+  const rows = [
+    buildRow(
+      "management-backup",
+      "Management + РК",
+      "Organization_Service = infra-bckp",
+      (host) => hasTagValue(host, "Organization_Service", "infra-bckp"),
+      "management",
+    ),
+    buildRow(
+      "management-cluster",
+      "Management + РК",
+      "HVCLUSTER in DC1/2/3-mgmt-Cluster01",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS),
+      "management",
+    ),
+    buildRow(
+      "dev-test-dctest",
+      "DEV-test",
+      "dctest = DEV-test",
+      (host) => hasTagValue(host, "dctest", "DEV-test"),
+      "dev-test",
+    ),
+    buildRow(
+      "dev-cluster",
+      "DEV",
+      "HVCLUSTER in ClusterOX1-02 / ClusterOX1-03 / DC4-Cluster01 / DC4-Cluster02 and no VMNAME",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", DEV_CLUSTERS) && !hasTag(host, "VMNAME"),
+      "dev",
+    ),
+    buildRow(
+      "dev-zone",
+      "DEV",
+      "zone = dev and no VMNAME",
+      (host) => hasTagValueCi(host, "zone", "dev") && !hasTag(host, "VMNAME"),
+      "dev",
+    ),
+    buildRow(
+      "offices-cluster",
+      "Офисы + склады",
+      "HVCLUSTER in office clusters and no VMNAME, or host in explicit office host list",
+      (host) => officeIds.has(String(host.hostid)) || hasInfraName(host, OFFICE_PHYSICAL_HOSTS),
+      "offices",
+    ),
+    buildRow(
+      "prod-active-mon",
+      "3DC-Prod",
+      "service = active-mon",
+      (host) => hasTagValue(host, "service", "active-mon"),
+      "prod",
+    ),
+    buildRow(
+      "prod-passive-mon",
+      "3DC-Prod",
+      "service = passive-mon",
+      (host) => hasTagValue(host, "service", "passive-mon"),
+      "prod",
+    ),
+    buildRow(
+      "prod-zone-3dc",
+      "3DC-Prod",
+      "ZONE = 3DC",
+      (host) => hasTagValueCi(host, "zone", "3dc"),
+      "prod",
+    ),
+    buildRow(
+      "prod-cluster",
+      "3DC-Prod",
+      "HVCLUSTER in DC1/2/3-Cluster01, DC2/3-Cluster02, dc1-esxi212.vseinstrumenti.ru, dc3-esxi125.vseinstrumenti.ru and no VMNAME",
+      (host) =>
+        hasAnyTagValue(host, "HVCLUSTER", PROD_PHYSICAL_CLUSTERS) && !hasTag(host, "VMNAME"),
+      "prod",
+    ),
+  ];
+
+  Object.entries({
+    management: "Management + РК",
+    "dev-test": "DEV-test",
+    dev: "DEV",
+    offices: "Офисы + склады",
+    prod: "3DC-Prod",
+  }).forEach(([sectionKey, group]) => {
+    rows.push({
+      key: `${sectionKey}-total`,
+      group,
+      rule: "Итог в группе после приоритета",
+      matchedCount: null,
+      finalCount: (sectionMap.get(sectionKey)?.hosts || []).length,
+      excludedByPriorityCount: null,
+    });
+  });
+
+  return rows;
+};
+
+const buildPhysicalProdExcludedRows = (hosts, sections) => {
+  const sectionMap = new Map(
+    (sections || [])
+      .filter((section) => section.key !== "total")
+      .map((section) => [section.key, section]),
+  );
+  const prodHostIds = new Set((sectionMap.get("prod")?.hosts || []).map((host) => String(host.hostid)));
+  const higherPrioritySections = [
+    sectionMap.get("management"),
+    sectionMap.get("dev-test"),
+    sectionMap.get("dev"),
+    sectionMap.get("offices"),
+  ].filter(Boolean);
+
+  return (hosts || [])
+    .filter(
+      (host) =>
+        hasAnyTagValue(host, "HVCLUSTER", PROD_PHYSICAL_CLUSTERS) &&
+        !hasTag(host, "VMNAME") &&
+        !prodHostIds.has(String(host.hostid)),
+    )
+    .map((host) => {
+      const actualSection = higherPrioritySections.find((section) =>
+        (section.hosts || []).some((sectionHost) => String(sectionHost.hostid) === String(host.hostid)),
+      );
+
+      return {
+        key: host.hostid,
+        hostid: host.hostid,
+        host: host.host,
+        name: host.name,
+        hvcluster: getTagValues(host, "HVCLUSTER").join(", "),
+        redirectedTo: actualSection?.title || "—",
+        tagsText: formatTags(host),
+      };
+    })
+    .sort((a, b) => a.redirectedTo.localeCompare(b.redirectedTo) || a.host.localeCompare(b.host));
+};
+
+const buildVirtualizationRuleRows = (hosts, sections) => {
+  const sectionMap = new Map(
+    (sections || [])
+      .filter((section) => section.key !== "total")
+      .map((section) => [section.key, section]),
+  );
+
+  const buildRow = (key, group, rule, predicate, sectionKey) => {
+    const matchedHosts = (hosts || []).filter(predicate);
+    const finalHosts = matchedHosts.filter((host) =>
+      (sectionMap.get(sectionKey)?.hosts || []).some((sectionHost) => String(sectionHost.hostid) === String(host.hostid)),
+    );
+
+    return {
+      key,
+      group,
+      rule,
+      matchedCount: matchedHosts.length,
+      finalCount: finalHosts.length,
+      excludedByPriorityCount: matchedHosts.length - finalHosts.length,
+    };
+  };
+
+  const rows = [
+    buildRow(
+      "virt-management-backup",
+      "Management + РК",
+      "Organization_Service = infra-bckp",
+      (host) => hasTagValue(host, "Organization_Service", "infra-bckp"),
+      "management",
+    ),
+    buildRow(
+      "virt-management-cluster",
+      "Management + РК",
+      "HVCLUSTER in DC1/2/3-mgmt-Cluster01",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS),
+      "management",
+    ),
+    buildRow(
+      "virt-dev-test",
+      "DEV-test",
+      "dctest = DEV-test",
+      (host) => hasTagValue(host, "dctest", "DEV-test"),
+      "dev-test",
+    ),
+    buildRow(
+      "virt-dev",
+      "DEV",
+      "HVCLUSTER in ClusterOX1-02 / ClusterOX1-03 / DC4-Cluster01 / DC4-Cluster02",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", DEV_HVHOST_CLUSTERS),
+      "dev",
+    ),
+    buildRow(
+      "virt-offices",
+      "Офисы + склады",
+      "HVCLUSTER in office clusters",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", OFFICE_VM_CLUSTERS),
+      "offices",
+    ),
+    buildRow(
+      "virt-prod",
+      "3DC-Prod",
+      "HVCLUSTER in explicit 3DC-Prod cluster list",
+      (host) => hasAnyTagValue(host, "HVCLUSTER", PROD_HVHOST_CLUSTERS),
+      "prod",
+    ),
+  ];
+
+  Object.entries({
+    management: "Management + РК",
+    "dev-test": "DEV-test",
+    dev: "DEV",
+    offices: "Офисы + склады",
+    prod: "3DC-Prod",
+  }).forEach(([sectionKey, group]) => {
+    rows.push({
+      key: `virt-${sectionKey}-total`,
+      group,
+      rule: "Итог в группе после приоритета",
+      matchedCount: null,
+      finalCount: (sectionMap.get(sectionKey)?.hosts || []).length,
+      excludedByPriorityCount: null,
+    });
+  });
+
+  return rows;
+};
+
+const buildVirtualizationProdExcludedRows = (hosts, sections) => {
+  const sectionMap = new Map(
+    (sections || [])
+      .filter((section) => section.key !== "total")
+      .map((section) => [section.key, section]),
+  );
+  const prodHostIds = new Set((sectionMap.get("prod")?.hosts || []).map((host) => String(host.hostid)));
+  const higherPrioritySections = [
+    sectionMap.get("management"),
+    sectionMap.get("dev-test"),
+    sectionMap.get("dev"),
+    sectionMap.get("offices"),
+  ].filter(Boolean);
+
+  return (hosts || [])
+    .filter(
+      (host) =>
+        hasAnyTagValue(host, "HVCLUSTER", PROD_HVHOST_CLUSTERS) &&
+        !prodHostIds.has(String(host.hostid)),
+    )
+    .map((host) => {
+      const actualSection = higherPrioritySections.find((section) =>
+        (section.hosts || []).some((sectionHost) => String(sectionHost.hostid) === String(host.hostid)),
+      );
+
+      return {
+        key: host.hostid,
+        hostid: host.hostid,
+        host: host.host,
+        name: host.name,
+        hvcluster: getTagValues(host, "HVCLUSTER").join(", "),
+        redirectedTo: actualSection?.title || "—",
+        tagsText: formatTags(host),
+      };
+    })
+    .sort((a, b) => a.redirectedTo.localeCompare(b.redirectedTo) || a.host.localeCompare(b.host));
+};
+
+const normalizeInfraName = (value) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase();
+
+const buildInfraNameAliases = (value) => {
+  const normalized = normalizeInfraName(value);
+  if (!normalized) return [];
+
+  const aliases = new Set([normalized]);
+  const shortName = normalized.split(".")[0];
+  if (shortName) aliases.add(shortName);
+
+  return [...aliases];
+};
+
+const buildVirtualVmByVirtualizationAnalysis = (virtualHosts, virtualizationSections) => {
+  const categorySections = (virtualizationSections || []).filter((section) => section.key !== "total");
+  const lookup = new Map();
+
+  categorySections.forEach((section) => {
+    (section.hosts || []).forEach((host) => {
+      [...buildInfraNameAliases(host.host), ...buildInfraNameAliases(host.name)].forEach((alias) => {
+        if (!lookup.has(alias)) lookup.set(alias, []);
+        lookup.get(alias).push({
+          sectionKey: section.key,
+          sectionTitle: section.title,
+          hostid: String(host.hostid || ""),
+          host: host.host || "",
+          name: host.name || "",
+          hvcluster: getTagValues(host, "HVCLUSTER").join(", "),
+        });
+      });
+    });
+  });
+
+  const sectionHostsMap = new Map(
+    categorySections.map((section) => [section.key, []]),
+  );
+  const matchedRows = [];
+  const missingHvNameRows = [];
+  const unresolvedHvNameRows = [];
+
+  (virtualHosts || []).forEach((host) => {
+    const hvNames = getTagValues(host, "HVNAME").filter(Boolean);
+    const matchedRefs = new Map();
+
+    hvNames.forEach((hvName) => {
+      buildInfraNameAliases(hvName).forEach((alias) => {
+        (lookup.get(alias) || []).forEach((ref) => {
+          matchedRefs.set(`${ref.sectionKey}:${ref.hostid}`, ref);
+        });
+      });
+    });
+
+    const refs = [...matchedRefs.values()];
+    const sections = [...new Set(refs.map((ref) => ref.sectionTitle))];
+    const virtualizationHosts = [...new Set(refs.map((ref) => ref.host).filter(Boolean))];
+    const virtualizationHostNames = [...new Set(refs.map((ref) => ref.name).filter(Boolean))];
+    const virtualizationHvClusters = [...new Set(refs.map((ref) => ref.hvcluster).filter(Boolean))];
+
+    sections.forEach((sectionTitle) => {
+      const section = categorySections.find((item) => item.title === sectionTitle);
+      if (section) {
+        sectionHostsMap.get(section.key)?.push(host);
+      }
+    });
+
+    const row = {
+      key: host.hostid,
+      hostid: host.hostid,
+      host: host.host,
+      name: host.name,
+      hvname: hvNames.join(", ") || "—",
+      virtualizationGroup: sections.join(", ") || "—",
+      virtualizationHosts: virtualizationHosts.join(", ") || "—",
+      virtualizationHostNames: virtualizationHostNames.join(", ") || "—",
+      virtualizationHvClusters: virtualizationHvClusters.join(", ") || "—",
+      enabled: isHostEnabled(host),
+      hasAgent: hasAgentInterface(host),
+      inMaintenance: isInMaintenance(host),
+      tagsText: formatTags(host),
+    };
+
+    if (!hvNames.length) {
+      missingHvNameRows.push(row);
+      return;
+    }
+
+    if (!refs.length) {
+      unresolvedHvNameRows.push(row);
+      return;
+    }
+
+    matchedRows.push(row);
+  });
+
+  const sections = [
+    { key: "total", title: "Всего", hosts: virtualHosts || [] },
+    ...categorySections.map((section) => ({
+      key: section.key,
+      title: section.title,
+      hosts: uniqHostsById(sectionHostsMap.get(section.key) || []),
+    })),
+  ];
+
+  return {
+    sections,
+    matchedRows: matchedRows.sort(
+      (a, b) =>
+        a.virtualizationGroup.localeCompare(b.virtualizationGroup) ||
+        a.virtualizationHosts.localeCompare(b.virtualizationHosts) ||
+        a.host.localeCompare(b.host),
+    ),
+    missingHvNameRows: missingHvNameRows.sort((a, b) => a.host.localeCompare(b.host)),
+    unresolvedHvNameRows: unresolvedHvNameRows.sort((a, b) => a.hvname.localeCompare(b.hvname) || a.host.localeCompare(b.host)),
+  };
+};
+
 const buildVirtualMetricRows = (
   zabbixCounts,
   items,
@@ -363,31 +1042,42 @@ const buildVirtualMetricRows = (
       key: "management",
       title: "Management + РК",
       token: "total_vms_management_all",
-      note: "Vrops `total_vms_management_all` + отдельный `host.get` по backup VM.",
+      zabbixCondition:
+        "Включенные ВМ: HVCLUSTER in DC1/2/3-mgmt-Cluster01, плюс backup VM по Organization_Service=infra-bckp и наличию VMNAME.",
+      vropsCondition:
+        "Vrops item total_vms_management_all, затем добавляется отдельный host.get по backup VM.",
     },
     {
       key: "dev",
       title: "DEV",
       token: "total_vms_dev_all",
-      note: "Vrops item `total_vms_dev_all`.",
+      zabbixCondition:
+        "Включенные ВМ из отдельного host.get: HVCLUSTER in ClusterOX1-02 / ClusterOX1-03 / DC4-Cluster01, type=virtual, Organization_Service!=infra-bckp или тег отсутствует.",
+      vropsCondition: "Vrops item total_vms_dev_all.",
     },
     {
       key: "dev-test",
       title: "DEV-test",
       token: null,
-      note: "Отдельный `host.get` по `HVNAME=dc1/2/3-esxi003/004` и `type not physical`.",
+      zabbixCondition:
+        "Включенные ВМ из отдельного host.get: HVNAME=dc1/2/3-esxi003/004 и type!=physical.",
+      vropsCondition: "Отдельный host.get, без Vrops item.",
     },
     {
       key: "prod",
       title: "3DC-Prod",
       token: "total_vms_3dc_all",
-      note: "Vrops item `total_vms_3dc_all`.",
+      zabbixCondition:
+        "Включенные ВМ как сумма двух host.get: 1) HVCLUSTER in DC1/2/3-Cluster01, type=virtual, service!=infra-bckp или тег отсутствует, location!=o2-cloud или тег отсутствует; 2) zone=3dc, type=virtual, service!=infra-bckp или тег отсутствует, location!=o2-cloud или тег отсутствует.",
+      vropsCondition: "Vrops item total_vms_3dc_all.",
     },
     {
       key: "offices",
       title: "Офисы + склады",
       token: "total_vms_office_all",
-      note: "Vrops item `total_vms_office_all`.",
+      zabbixCondition:
+        "Включенные ВМ из отдельного host.get: HVCLUSTER in office list, type=virtual, Organization_Service!=infra-bckp или тег отсутствует.",
+      vropsCondition: "Vrops item total_vms_office_all.",
     },
   ];
 
@@ -417,7 +1107,7 @@ const buildVirtualMetricRows = (
           : config.key === "management"
             ? "Vrops total_vms_management_all + host.get backup"
             : config.token || "host.get only",
-      note: config.note,
+      note: `Zabbix: ${config.zabbixCondition} Vrops: ${config.vropsCondition}`,
     };
   });
 
@@ -436,10 +1126,81 @@ const buildVirtualMetricRows = (
     diff: actualTotal - expectedTotal,
     missingClusters: [],
     source: "Все найденные `total_number_vms-*`",
-    note: "Сумма по всем Vrops item для host `infra-dcservices vrops metrics`.",
+    note: "Zabbix: все включенные ВМ с тегом type=virtual. Vrops: сумма по всем item total_number_vms-* для host infra-dcservices vrops metrics.",
   });
 
   return rows;
+};
+
+const buildDevTestDiagnosticRows = (hosts) =>
+  (hosts || [])
+    .filter((host) => {
+      const hvNames = getTagValues(host, "HVNAME");
+      return (
+        hvNames.length > 0 ||
+        String(host?.host || "").toLowerCase().includes("hcibench") ||
+        String(host?.name || "").toLowerCase().includes("hcibench")
+      );
+    })
+    .map((host) => {
+      const hvNames = getTagValues(host, "HVNAME").filter(Boolean);
+      const matchedHvNames = hvNames.filter((hvName) => DEV_TEST_HV_NAMES.includes(hvName));
+      const enabled = isHostEnabled(host);
+      const inMaintenance = isInMaintenance(host);
+      const hasAgent = hasAgentInterface(host);
+      const isVirtualByTag = hasTagValue(host, "type", "virtual");
+      const isPhysicalByTag = hasTagValue(host, "type", "physical");
+      const shouldBeInDevTest = matchedHvNames.length > 0 && !isPhysicalByTag && enabled;
+
+      const reasons = [];
+      if (matchedHvNames.length > 0) reasons.push(`HVNAME match: ${matchedHvNames.join(", ")}`);
+      else reasons.push("HVNAME не входит в DEV-test список");
+      if (!enabled) reasons.push("host disabled");
+      if (inMaintenance) reasons.push("в ММ");
+      if (isPhysicalByTag) reasons.push("type=physical");
+      if (isVirtualByTag) reasons.push("type=virtual");
+      if (!hasAgent) reasons.push("без Zabbix agent");
+
+      return {
+        key: host.hostid,
+        hostid: host.hostid,
+        host: host.host,
+        name: host.name,
+        hvname: hvNames.join(", ") || "—",
+        matchedHvName: matchedHvNames.join(", ") || "—",
+        enabled,
+        inMaintenance,
+        hasAgent,
+        shouldBeInDevTest,
+        devTestStatus: shouldBeInDevTest ? "Да" : "Нет",
+        reason: reasons.join("; "),
+        tagsText: formatTags(host),
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(b.shouldBeInDevTest) - Number(a.shouldBeInDevTest) ||
+        a.host.localeCompare(b.host),
+    );
+
+const mergeHostTags = (existingTags, tagName, tagValue) => {
+  const normalizedName = String(tagName ?? "").trim();
+  const normalizedValue = String(tagValue ?? "").trim();
+  const merged = [];
+  const seen = new Set();
+
+  [...(existingTags || []), { tag: normalizedName, value: normalizedValue }].forEach((tag) => {
+    const currentTag = String(tag?.tag ?? "").trim();
+    const currentValue = String(tag?.value ?? "").trim();
+    if (!currentTag) return;
+
+    const key = `${currentTag}\u0000${currentValue}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push({ tag: currentTag, value: currentValue });
+  });
+
+  return merged;
 };
 
 const unmatchedColumns = [
@@ -558,7 +1319,7 @@ const CoverageSummaryCard = ({ title, summary, coveragePercent, diagnosticText }
 
     <Space direction="vertical" size="small" style={{ display: "flex" }}>
       <Text style={{ color: "#cbd5e1" }}>
-        Покрытие категоризацией: <Text strong>{summary.uniqueCategorized}</Text> из{" "}
+        Сводная: <Text strong>{summary.uniqueCategorized}</Text> из{" "}
         <Text strong>{summary.total}</Text>
       </Text>
       <Progress percent={coveragePercent} />
@@ -575,7 +1336,7 @@ const CoverageSummaryCard = ({ title, summary, coveragePercent, diagnosticText }
         }
         description={
           <span>
-            Сумма карточек: <b>{summary.sumOfCategories}</b>. Уникально распределено:{" "}
+            Сумма по категориям: <b>{summary.sumOfCategories}</b>. Уникально распределено:{" "}
             <b>{summary.uniqueCategorized}</b>. Всего: <b>{summary.total}</b>.
           </span>
         }
@@ -597,10 +1358,12 @@ const FilterableHostsTable = ({
   extra,
   emptyText,
   exportFileName,
+  renderBulkActions,
 }) => {
   const [searchValue, setSearchValue] = useState("");
   const [agentFilter, setAgentFilter] = useState("all");
   const [mmFilter, setMmFilter] = useState("all");
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
 
   const filteredRows = useMemo(() => {
     const query = searchValue.trim().toLowerCase();
@@ -608,7 +1371,20 @@ const FilterableHostsTable = ({
     return (rows || []).filter((row) => {
       const matchesSearch =
         !query ||
-        [row.hostid, row.host, row.name, row.tagsText, row.categories]
+        [
+          row.hostid,
+          row.host,
+          row.name,
+          row.hvname,
+          row.virtualizationGroup,
+          row.virtualizationHosts,
+          row.virtualizationHostNames,
+          row.virtualizationHvClusters,
+          row.hvcluster,
+          row.redirectedTo,
+          row.tagsText,
+          row.categories,
+        ]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(query));
 
@@ -624,6 +1400,11 @@ const FilterableHostsTable = ({
     });
   }, [agentFilter, mmFilter, rows, searchValue]);
 
+  const selectedRows = useMemo(() => {
+    const selectedIds = new Set(selectedRowKeys.map((value) => String(value)));
+    return filteredRows.filter((row) => selectedIds.has(String(row.key)));
+  }, [filteredRows, selectedRowKeys]);
+
   const handleExport = () => {
     downloadCsv(buildHostExportRows(filteredRows), exportFileName);
   };
@@ -638,7 +1419,7 @@ const FilterableHostsTable = ({
         <Space wrap>
           <Search
             allowClear
-            placeholder="Фильтр по hostid / host / name / tags"
+            placeholder="Фильтр по hostid / host / name / HVNAME / группе"
             value={searchValue}
             onChange={(event) => setSearchValue(event.target.value)}
             style={{ width: 320 }}
@@ -666,6 +1447,14 @@ const FilterableHostsTable = ({
           <Button onClick={handleExport} disabled={!filteredRows.length}>
             Выгрузить CSV
           </Button>
+          {renderBulkActions
+            ? renderBulkActions({
+              filteredRows,
+              selectedRows,
+              selectedRowKeys,
+              clearSelection: () => setSelectedRowKeys([]),
+            })
+            : null}
         </Space>
 
         <Table
@@ -673,6 +1462,14 @@ const FilterableHostsTable = ({
           rowKey="key"
           dataSource={filteredRows}
           columns={columns}
+          rowSelection={
+            renderBulkActions
+              ? {
+                selectedRowKeys,
+                onChange: (keys) => setSelectedRowKeys(keys),
+              }
+              : undefined
+          }
           pagination={{ pageSize: 20, hideOnSinglePage: true }}
           locale={{ emptyText }}
         />
@@ -733,17 +1530,79 @@ const GroupedTagTable = ({ title, rows, tagLabel, exportFileName }) => {
   );
 };
 
+const HvClusterCategoryTable = ({ title, rows, exportFileName }) => {
+  const [searchValue, setSearchValue] = useState("");
+
+  const filteredRows = useMemo(() => {
+    const query = searchValue.trim().toLowerCase();
+    if (!query) return rows;
+
+    return (rows || []).filter((row) =>
+      [row.hvcluster, row.categories, row.hostNames, row.technicalHosts]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query)),
+    );
+  }, [rows, searchValue]);
+
+  const handleExport = () => {
+    downloadCsv(filteredRows, exportFileName);
+  };
+
+  return (
+    <Card size="small" title={title} extra={<Tag color="cyan">{rows.length}</Tag>}>
+      <Space direction="vertical" size="middle" style={{ display: "flex" }}>
+        <Space wrap>
+          <Search
+            allowClear
+            placeholder="Фильтр по HVCLUSTER / категории / server"
+            value={searchValue}
+            onChange={(event) => setSearchValue(event.target.value)}
+            style={{ width: 320 }}
+          />
+          <Button onClick={handleExport} disabled={!filteredRows.length}>
+            Выгрузить CSV
+          </Button>
+        </Space>
+
+        <Table
+          size="small"
+          rowKey="key"
+          dataSource={filteredRows}
+          columns={[
+            { title: "HVCLUSTER", dataIndex: "hvcluster", key: "hvcluster", width: 220 },
+            {
+              title: "Статус",
+              dataIndex: "isIntersecting",
+              key: "isIntersecting",
+              width: 170,
+              render: (value) =>
+                value ? <Tag color="red">Есть пересечение</Tag> : <Tag color="green">Без пересечений</Tag>,
+            },
+            { title: "Категории", dataIndex: "categories", key: "categories", width: 260 },
+            { title: "Серверов", dataIndex: "hostCount", key: "hostCount", width: 110 },
+            { title: "Technical hosts", dataIndex: "technicalHosts", key: "technicalHosts" },
+          ]}
+          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+          locale={{ emptyText: "Нет данных по HVCLUSTER" }}
+        />
+      </Space>
+    </Card>
+  );
+};
+
 const MacrosInfraCheck = () => {
   const [loading, setLoading] = useState(false);
   const [physicalHosts, setPhysicalHosts] = useState([]);
   const [officeHosts, setOfficeHosts] = useState([]);
-  const [officePreRegexCount, setOfficePreRegexCount] = useState(0);
+  const [officeQueryCount, setOfficeQueryCount] = useState(0);
+  const [virtualizationHosts, setVirtualizationHosts] = useState([]);
   const [virtualHosts, setVirtualHosts] = useState([]);
   const [virtualVropsItems, setVirtualVropsItems] = useState([]);
   const [virtualDevTestQueryCount, setVirtualDevTestQueryCount] = useState(0);
   const [virtualManagementBackupQueryCount, setVirtualManagementBackupQueryCount] = useState(0);
   const [virtualZabbixCounts, setVirtualZabbixCounts] = useState({
     total: 0,
+    cloud: 0,
     management: 0,
     dev: 0,
     "dev-test": 0,
@@ -752,6 +1611,7 @@ const MacrosInfraCheck = () => {
   });
   const [virtualZabbixHostLists, setVirtualZabbixHostLists] = useState({
     total: [],
+    cloud: [],
     management: [],
     dev: [],
     "dev-test": [],
@@ -759,30 +1619,147 @@ const MacrosInfraCheck = () => {
     offices: [],
   });
   const [physicalError, setPhysicalError] = useState("");
+  const [virtualizationError, setVirtualizationError] = useState("");
   const [virtualError, setVirtualError] = useState("");
+  const [virtualUnmatchedTagName, setVirtualUnmatchedTagName] = useState("");
+  const [virtualUnmatchedTagValue, setVirtualUnmatchedTagValue] = useState("");
 
-  const physicalSections = useMemo(() => {
-    const baseSections = buildPhysicalSections(physicalHosts);
-
-    return [
-      baseSections[0],
-      baseSections[1],
-      baseSections[2],
-      baseSections[3],
-      { key: "offices", title: "Офисы + склады", hosts: officeHosts },
-      baseSections[4],
-    ];
-  }, [officeHosts, physicalHosts]);
-
-  const physicalSummary = useMemo(
-    () => buildCoverageSummary(physicalHosts, physicalSections),
-    [physicalHosts, physicalSections],
+  const physicalServerHosts = useMemo(
+    () =>
+      physicalHosts.filter(
+        (host) =>
+          getTagValues(host, "HVCLUSTER").length > 0 ||
+          hasTagValue(host, "Organization_Service", "infra-bckp") ||
+          hasTagValue(host, "service", "active-mon") ||
+          hasTagValue(host, "service", "passive-mon") ||
+          hasTagValueCi(host, "ZONE", "3DC") ||
+          hasTagValueCi(host, "ZONE", "DEV"),
+      ),
+    [physicalHosts],
+  );
+  const physicalSections = useMemo(
+    () => buildPhysicalSections(physicalServerHosts, officeHosts),
+    [officeHosts, physicalServerHosts],
+  );
+  const physicalAssignedIds = useMemo(
+    () =>
+      new Set(
+        physicalSections
+          .filter((section) => section.key !== "total")
+          .flatMap((section) => (section.hosts || []).map((host) => String(host.hostid))),
+      ),
+    [physicalSections],
+  );
+  const physicalEquipmentHosts = useMemo(
+    () =>
+      physicalHosts
+        .filter(
+          (host) =>
+            getTagValues(host, "HVCLUSTER").length === 0 &&
+            !physicalAssignedIds.has(String(host.hostid)),
+        )
+        .map((host) => ({
+          key: host.hostid,
+          hostid: host.hostid,
+          host: host.host,
+          name: host.name,
+          enabled: isHostEnabled(host),
+          hasAgent: hasAgentInterface(host),
+          inMaintenance: isInMaintenance(host),
+          tagsText: formatTags(host),
+        })),
+    [physicalAssignedIds, physicalHosts],
   );
 
-  const virtualSections = useMemo(() => buildVirtualSections(virtualHosts), [virtualHosts]);
+  const physicalSummary = useMemo(
+    () => buildCoverageSummary(physicalServerHosts, physicalSections),
+    [physicalSections, physicalServerHosts],
+  );
+  const physicalGroupedByHvCluster = useMemo(
+    () => buildGroupedTagRows(physicalServerHosts, "HVCLUSTER"),
+    [physicalServerHosts],
+  );
+  const physicalHvClusterRows = useMemo(
+    () => buildHvClusterCategoryRows(physicalSections),
+    [physicalSections],
+  );
+  const physicalHvClusterIntersections = useMemo(
+    () => physicalHvClusterRows.filter((row) => row.isIntersecting),
+    [physicalHvClusterRows],
+  );
+  const physicalRuleRows = useMemo(
+    () => buildPhysicalRuleRows(physicalServerHosts, officeHosts, physicalSections),
+    [officeHosts, physicalSections, physicalServerHosts],
+  );
+  const physicalProdExcludedRows = useMemo(
+    () => buildPhysicalProdExcludedRows(physicalServerHosts, physicalSections),
+    [physicalSections, physicalServerHosts],
+  );
+
+  const enabledVirtualHosts = useMemo(
+    () => filterExcludedVmLocations(filterEnabledHosts(virtualHosts)),
+    [virtualHosts],
+  );
+  const enabledCloudVirtualHosts = useMemo(
+    () => filterEnabledHosts(filterCloudVmHosts(virtualHosts)),
+    [virtualHosts],
+  );
+  const enabledVirtualOfficeHosts = useMemo(
+    () => filterExcludedVmLocations(filterEnabledHosts(virtualZabbixHostLists.offices || [])),
+    [virtualZabbixHostLists.offices],
+  );
+  const enabledVirtualDevHosts = useMemo(
+    () => filterExcludedVmLocations(filterEnabledHosts(virtualZabbixHostLists.dev || [])),
+    [virtualZabbixHostLists.dev],
+  );
+  const enabledVirtualManagementHosts = useMemo(
+    () => filterExcludedVmLocations(filterEnabledHosts(virtualZabbixHostLists.management || [])),
+    [virtualZabbixHostLists.management],
+  );
+  const enabledVirtualProdHosts = useMemo(
+    () => filterExcludedVmLocations(filterEnabledHosts(virtualZabbixHostLists.prod || [])),
+    [virtualZabbixHostLists.prod],
+  );
+  const virtualSections = useMemo(
+    () =>
+      buildVirtualSections(
+        enabledVirtualHosts,
+        enabledVirtualOfficeHosts,
+        enabledVirtualDevHosts,
+        enabledVirtualManagementHosts,
+        enabledVirtualProdHosts,
+      ),
+    [
+      enabledVirtualDevHosts,
+      enabledVirtualHosts,
+      enabledVirtualManagementHosts,
+      enabledVirtualOfficeHosts,
+      enabledVirtualProdHosts,
+    ],
+  );
+  const virtualizationSections = useMemo(
+    () => buildVirtualizationSections(virtualizationHosts),
+    [virtualizationHosts],
+  );
+  const virtualizationSummary = useMemo(
+    () => buildCoverageSummary(virtualizationHosts, virtualizationSections),
+    [virtualizationHosts, virtualizationSections],
+  );
+  const virtualizationGroupedByHvCluster = useMemo(
+    () => buildGroupedTagRows(virtualizationHosts, "HVCLUSTER"),
+    [virtualizationHosts],
+  );
+  const virtualizationRuleRows = useMemo(
+    () => buildVirtualizationRuleRows(virtualizationHosts, virtualizationSections),
+    [virtualizationHosts, virtualizationSections],
+  );
+  const virtualizationProdExcludedRows = useMemo(
+    () => buildVirtualizationProdExcludedRows(virtualizationHosts, virtualizationSections),
+    [virtualizationHosts, virtualizationSections],
+  );
   const virtualSummary = useMemo(
-    () => buildCoverageSummary(virtualHosts, virtualSections),
-    [virtualHosts, virtualSections],
+    () => buildCoverageSummary(enabledVirtualHosts, virtualSections),
+    [enabledVirtualHosts, virtualSections],
   );
   const virtualMetricRows = useMemo(
     () =>
@@ -820,12 +1797,24 @@ const MacrosInfraCheck = () => {
     [virtualHosts],
   );
   const virtualGroupedByHvName = useMemo(
-    () => buildGroupedTagRows(virtualHosts, "HVNAME"),
-    [virtualHosts],
+    () => buildGroupedTagRows(enabledVirtualHosts, "HVNAME"),
+    [enabledVirtualHosts],
   );
   const virtualGroupedByHvCluster = useMemo(
-    () => buildGroupedTagRows(virtualHosts, "HVCLUSTER"),
+    () => buildGroupedTagRows(enabledVirtualHosts, "HVCLUSTER"),
+    [enabledVirtualHosts],
+  );
+  const devTestDiagnosticRows = useMemo(
+    () => buildDevTestDiagnosticRows(virtualHosts),
     [virtualHosts],
+  );
+  const virtualByVirtualizationAnalysis = useMemo(
+    () => buildVirtualVmByVirtualizationAnalysis(enabledVirtualHosts, virtualizationSections),
+    [enabledVirtualHosts, virtualizationSections],
+  );
+  const virtualByVirtualizationSummary = useMemo(
+    () => buildCoverageSummary(enabledVirtualHosts, virtualByVirtualizationAnalysis.sections),
+    [enabledVirtualHosts, virtualByVirtualizationAnalysis.sections],
   );
 
   const handleCheckPhysical = async () => {
@@ -857,28 +1846,24 @@ const MacrosInfraCheck = () => {
           filter: { status: 0 },
           evaltype: 0,
           tags: [
-            { tag: "type", value: "physical", operator: 1 },
-            { tag: "Organization_Service", value: "infra-bckp", operator: 2 },
+            ...clusterTags(OFFICE_VM_CLUSTERS),
+            { tag: "VMNAME", operator: 5 },
           ],
           selectTags: ["tag", "value"],
         },
         timeoutMs: 20000,
       });
 
-      const officeHostsFiltered = (Array.isArray(officeHostsRaw) ? officeHostsRaw : []).filter(
-        (host) => OFFICES_HOST_RE.test(host.host || ""),
-      );
-
       setPhysicalHosts(Array.isArray(hosts) ? hosts : []);
-      setOfficePreRegexCount(Array.isArray(officeHostsRaw) ? officeHostsRaw.length : 0);
-      setOfficeHosts(officeHostsFiltered);
+      setOfficeQueryCount(Array.isArray(officeHostsRaw) ? officeHostsRaw.length : 0);
+      setOfficeHosts(Array.isArray(officeHostsRaw) ? officeHostsRaw : []);
       message.success(`Загружено физических серверов: ${Array.isArray(hosts) ? hosts.length : 0}`);
     } catch (e) {
       console.error(e);
       setPhysicalError(e?.message || "Не удалось получить данные по физическим серверам");
       setPhysicalHosts([]);
       setOfficeHosts([]);
-      setOfficePreRegexCount(0);
+      setOfficeQueryCount(0);
     } finally {
       setLoading(false);
     }
@@ -940,8 +1925,9 @@ const MacrosInfraCheck = () => {
           output: ["hostid", "host", "name", "maintenance_status", "status"],
           selectInterfaces: ["interfaceid", "type", "ip"],
           selectTags: ["tag", "value"],
-          evaltype: 2,
-          tags: clusterTags(MGMT_CLUSTERS),
+          filter: { status: 0 },
+          evaltype: 0,
+          tags: buildManagementVmClusterQueryTags(),
         },
         timeoutMs: 20000,
       });
@@ -954,8 +1940,9 @@ const MacrosInfraCheck = () => {
           output: ["hostid", "host", "name", "maintenance_status", "status"],
           selectInterfaces: ["interfaceid", "type", "ip"],
           selectTags: ["tag", "value"],
-          evaltype: 2,
-          tags: clusterTags(DEV_VM_CLUSTERS),
+          filter: { status: 0 },
+          evaltype: 0,
+          tags: buildDevVmQueryTags(),
         },
         timeoutMs: 20000,
       });
@@ -993,16 +1980,14 @@ const MacrosInfraCheck = () => {
           output: ["hostid", "host", "name", "maintenance_status", "status"],
           selectInterfaces: ["interfaceid", "type", "ip"],
           selectTags: ["tag", "value"],
+          filter: { status: 0 },
           evaltype: 0,
-          tags: [
-            { tag: "Organization_Service", value: "infra-bckp", operator: 1 },
-            { tag: "VMNAME", operator: 4 },
-          ],
+          tags: buildManagementVmBackupQueryTags(),
         },
         timeoutMs: 20000,
       });
 
-      const prodHosts = await api.rpc({
+      const prodClusterHosts = await api.rpc({
         server: ZABBIX_SERVER,
         auth: TOKEN,
         method: "host.get",
@@ -1010,8 +1995,24 @@ const MacrosInfraCheck = () => {
           output: ["hostid", "host", "name", "maintenance_status", "status"],
           selectInterfaces: ["interfaceid", "type", "ip"],
           selectTags: ["tag", "value"],
-          evaltype: 2,
-          tags: clusterTags(PROD_VM_CLUSTERS),
+          filter: { status: 0 },
+          evaltype: 0,
+          tags: buildProdVmClusterQueryTags(),
+        },
+        timeoutMs: 20000,
+      });
+
+      const prodZoneHosts = await api.rpc({
+        server: ZABBIX_SERVER,
+        auth: TOKEN,
+        method: "host.get",
+        params: {
+          output: ["hostid", "host", "name", "maintenance_status", "status"],
+          selectInterfaces: ["interfaceid", "type", "ip"],
+          selectTags: ["tag", "value"],
+          filter: { status: 0 },
+          evaltype: 0,
+          tags: buildProdVmZoneQueryTags(),
         },
         timeoutMs: 20000,
       });
@@ -1024,8 +2025,9 @@ const MacrosInfraCheck = () => {
           output: ["hostid", "host", "name", "maintenance_status", "status"],
           selectInterfaces: ["interfaceid", "type", "ip"],
           selectTags: ["tag", "value"],
-          evaltype: 2,
-          tags: clusterTags(OFFICE_VM_CLUSTERS),
+          filter: { status: 0 },
+          evaltype: 0,
+          tags: buildOfficeVmQueryTags(),
         },
         timeoutMs: 20000,
       });
@@ -1034,34 +2036,58 @@ const MacrosInfraCheck = () => {
         ...(Array.isArray(managementClusterHosts) ? managementClusterHosts : []),
         ...(Array.isArray(managementBackupHosts) ? managementBackupHosts : []),
       ]);
+      const prodHosts = uniqHostsById([
+        ...(Array.isArray(prodClusterHosts) ? prodClusterHosts : []),
+        ...(Array.isArray(prodZoneHosts) ? prodZoneHosts : []),
+      ]);
+      const enabledHosts = filterExcludedVmLocations(filterEnabledHosts(Array.isArray(hosts) ? hosts : []));
+      const enabledCloudHosts = filterEnabledHosts(filterCloudVmHosts(Array.isArray(hosts) ? hosts : []));
+      const enabledManagementHosts = filterExcludedVmLocations(filterEnabledHosts(managementHostsCombined));
+      const enabledDevHosts = filterExcludedVmLocations(
+        filterEnabledHosts(Array.isArray(devHosts) ? devHosts : []),
+      );
+      const enabledDevTestHosts = filterExcludedVmLocations(
+        filterEnabledHosts(Array.isArray(devTestHosts) ? devTestHosts : []),
+      );
+      const enabledManagementBackupHosts = filterExcludedVmLocations(
+        filterEnabledHosts(Array.isArray(managementBackupHosts) ? managementBackupHosts : []),
+      );
+      const enabledProdHosts = filterExcludedVmLocations(
+        filterEnabledHosts(prodHosts),
+      );
+      const enabledOfficeHosts = filterExcludedVmLocations(
+        filterEnabledHosts(Array.isArray(officeHosts) ? officeHosts : []),
+      );
 
       setVirtualHosts(Array.isArray(hosts) ? hosts : []);
       setVirtualVropsItems(
         Array.isArray(items) ? items : [],
       );
-      setVirtualDevTestQueryCount(Array.isArray(devTestHosts) ? devTestHosts.length : 0);
+      setVirtualDevTestQueryCount(enabledDevTestHosts.length);
       setVirtualManagementBackupQueryCount(
-        Array.isArray(managementBackupHosts) ? managementBackupHosts.length : 0,
+        enabledManagementBackupHosts.length,
       );
       setVirtualZabbixCounts({
-        total: Array.isArray(hosts) ? hosts.length : 0,
-        management: managementHostsCombined.length,
-        dev: Array.isArray(devHosts) ? devHosts.length : 0,
-        "dev-test": Array.isArray(devTestHosts) ? devTestHosts.length : 0,
-        prod: Array.isArray(prodHosts) ? prodHosts.length : 0,
-        offices: Array.isArray(officeHosts) ? officeHosts.length : 0,
+        total: enabledHosts.length,
+        cloud: enabledCloudHosts.length,
+        management: enabledManagementHosts.length,
+        dev: enabledDevHosts.length,
+        "dev-test": enabledDevTestHosts.length,
+        prod: enabledProdHosts.length,
+        offices: enabledOfficeHosts.length,
       });
       setVirtualZabbixHostLists({
-        total: Array.isArray(hosts) ? hosts : [],
-        management: managementHostsCombined,
-        dev: Array.isArray(devHosts) ? devHosts : [],
-        "dev-test": Array.isArray(devTestHosts) ? devTestHosts : [],
-        prod: Array.isArray(prodHosts) ? prodHosts : [],
-        offices: Array.isArray(officeHosts) ? officeHosts : [],
+        total: enabledHosts,
+        cloud: enabledCloudHosts,
+        management: enabledManagementHosts,
+        dev: enabledDevHosts,
+        "dev-test": enabledDevTestHosts,
+        prod: enabledProdHosts,
+        offices: enabledOfficeHosts,
       });
 
       message.success(
-        `Загружено ВМ: ${Array.isArray(hosts) ? hosts.length : 0}, Vrops item: ${Array.isArray(items) ? items.length : 0}, DEV-test query: ${Array.isArray(devTestHosts) ? devTestHosts.length : 0}, backup query: ${Array.isArray(managementBackupHosts) ? managementBackupHosts.length : 0}`,
+        `Загружено ВМ: ${Array.isArray(hosts) ? hosts.length : 0}, включено: ${enabledHosts.length}, Vrops item: ${Array.isArray(items) ? items.length : 0}, DEV-test query: ${enabledDevTestHosts.length}, backup query: ${enabledManagementBackupHosts.length}`,
       );
     } catch (e) {
       console.error(e);
@@ -1072,6 +2098,7 @@ const MacrosInfraCheck = () => {
       setVirtualManagementBackupQueryCount(0);
       setVirtualZabbixCounts({
         total: 0,
+        cloud: 0,
         management: 0,
         dev: 0,
         "dev-test": 0,
@@ -1080,12 +2107,116 @@ const MacrosInfraCheck = () => {
       });
       setVirtualZabbixHostLists({
         total: [],
+        cloud: [],
         management: [],
         dev: [],
         "dev-test": [],
         prod: [],
         offices: [],
       });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAddTagToVirtualHosts = async (targetRows, applyLabel) => {
+    const tagName = String(virtualUnmatchedTagName || "").trim();
+    const tagValue = String(virtualUnmatchedTagValue || "").trim();
+    const hostIds = [...new Set((targetRows || []).map((row) => String(row.hostid || "")).filter(Boolean))];
+
+    if (!tagName) {
+      message.error("Укажи имя тега");
+      return false;
+    }
+
+    if (!hostIds.length) {
+      message.error("Нет хостов для обновления");
+      return false;
+    }
+
+    setLoading(true);
+
+    try {
+      const hostsWithTags = await api.rpc({
+        server: ZABBIX_SERVER,
+        auth: TOKEN,
+        method: "host.get",
+        params: {
+          output: ["hostid", "host", "name"],
+          hostids: hostIds,
+          selectTags: ["tag", "value"],
+        },
+        timeoutMs: 20000,
+      });
+
+      let changedCount = 0;
+
+      for (const host of hostsWithTags || []) {
+        const mergedTags = mergeHostTags(host?.tags || [], tagName, tagValue);
+        const alreadyHasTag = (host?.tags || []).some(
+          (tag) =>
+            String(tag?.tag ?? "").trim() === tagName &&
+            String(tag?.value ?? "").trim() === tagValue,
+        );
+
+        if (alreadyHasTag) continue;
+
+        await api.rpc({
+          server: ZABBIX_SERVER,
+          auth: TOKEN,
+          method: "host.update",
+          params: {
+            hostid: host.hostid,
+            tags: mergedTags,
+          },
+          timeoutMs: 20000,
+        });
+
+        changedCount += 1;
+      }
+
+      message.success(
+        changedCount > 0
+          ? `Тег ${tagName}${tagValue ? `=${tagValue}` : ""} добавлен: ${changedCount} хостов (${applyLabel})`
+          : `У всех выбранных хостов уже есть тег ${tagName}${tagValue ? `=${tagValue}` : ""}`,
+      );
+
+      await handleCheckVirtual();
+      return true;
+    } catch (error) {
+      console.error(error);
+      message.error(error?.message || "Не удалось обновить теги хостов");
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckVirtualization = async () => {
+    setVirtualizationError("");
+    setLoading(true);
+
+    try {
+      const hosts = await api.rpc({
+        server: ZABBIX_SERVER,
+        auth: TOKEN,
+        method: "host.get",
+        params: {
+          output: ["hostid", "host", "name", "maintenance_status", "status"],
+          selectInterfaces: ["interfaceid", "type", "ip"],
+          selectTags: ["tag", "value"],
+          templateids: HYPERVISOR_TEMPLATE_ID,
+          filter: { status: 0 },
+        },
+        timeoutMs: 20000,
+      });
+
+      setVirtualizationHosts(Array.isArray(hosts) ? hosts : []);
+      message.success(`Загружено хостов виртуализации: ${Array.isArray(hosts) ? hosts.length : 0}`);
+    } catch (e) {
+      console.error(e);
+      setVirtualizationError(e?.message || "Не удалось получить данные по хостам виртуализации");
+      setVirtualizationHosts([]);
     } finally {
       setLoading(false);
     }
@@ -1099,6 +2230,16 @@ const MacrosInfraCheck = () => {
   const virtualCoveragePercent =
     virtualSummary.total > 0
       ? Math.round((virtualSummary.uniqueCategorized / virtualSummary.total) * 100)
+      : 0;
+  const virtualizationCoveragePercent =
+    virtualizationSummary.total > 0
+      ? Math.round((virtualizationSummary.uniqueCategorized / virtualizationSummary.total) * 100)
+      : 0;
+  const virtualByVirtualizationCoveragePercent =
+    virtualByVirtualizationSummary.total > 0
+      ? Math.round(
+        (virtualByVirtualizationSummary.uniqueCategorized / virtualByVirtualizationSummary.total) * 100,
+      )
       : 0;
 
   const virtualMetricColumns = [
@@ -1143,6 +2284,30 @@ const MacrosInfraCheck = () => {
       ),
     },
   ];
+  const physicalRuleColumns = [
+    { title: "Группа", dataIndex: "group", key: "group", width: 180 },
+    { title: "Правило", dataIndex: "rule", key: "rule" },
+    {
+      title: "Найдено по правилу",
+      dataIndex: "matchedCount",
+      key: "matchedCount",
+      width: 140,
+      render: (value) => (value === null ? "—" : value),
+    },
+    {
+      title: "Не вошло из-за приоритета",
+      dataIndex: "excludedByPriorityCount",
+      key: "excludedByPriorityCount",
+      width: 170,
+      render: (value) => (value === null ? "—" : value),
+    },
+    {
+      title: "Осталось в группе",
+      dataIndex: "finalCount",
+      key: "finalCount",
+      width: 170,
+    },
+  ];
 
   return (
     <ConfigProvider
@@ -1179,9 +2344,6 @@ const MacrosInfraCheck = () => {
             <Text style={{ color: "#cbd5e1" }}>
               Инвентаризация физических серверов
             </Text>
-            <Text type="secondary">
-              Источник данных: <Text code>{ZABBIX_SERVER}</Text>
-            </Text>
             <Space>
               <Button type="primary" onClick={handleCheckPhysical}>
                 Проверить физические серверы
@@ -1190,7 +2352,7 @@ const MacrosInfraCheck = () => {
                 onClick={() => {
                   setPhysicalHosts([]);
                   setOfficeHosts([]);
-                  setOfficePreRegexCount(0);
+                  setOfficeQueryCount(0);
                   setPhysicalError("");
                 }}
               >
@@ -1217,12 +2379,59 @@ const MacrosInfraCheck = () => {
               title="Физические серверы"
               summary={physicalSummary}
               coveragePercent={physicalCoveragePercent}
-              diagnosticText={
-                <>
-                  Диагностика `Офисы + склады` <Text strong>{officePreRegexCount}</Text>, после regex по `host` осталось{" "}
-                  <Text strong>{officeHosts.length}</Text>.
-                </>
-              }
+
+            />
+
+            <Card
+              size="small"
+              title={<Text strong>Расшифровка цифр по физическим группам</Text>}
+              extra={<Tag color="geekblue">{physicalRuleRows.length}</Tag>}
+            >
+              <Table
+                size="small"
+                rowKey="key"
+                dataSource={physicalRuleRows}
+                columns={physicalRuleColumns}
+                pagination={false}
+              />
+            </Card>
+
+            <FilterableHostsTable
+              title={<Text strong>3DC-Prod по HVCLUSTER, но ушли в более приоритетные группы</Text>}
+              extra={<Tag color="orange">{physicalProdExcludedRows.length}</Tag>}
+              rows={physicalProdExcludedRows}
+              columns={[
+                { title: "Host ID", dataIndex: "hostid", key: "hostid", width: 110 },
+                { title: "Technical name", dataIndex: "host", key: "host", width: 240 },
+                { title: "Имя", dataIndex: "name", key: "name", width: 280 },
+                { title: "HVCLUSTER", dataIndex: "hvcluster", key: "hvcluster", width: 260 },
+                { title: "Ушёл в группу", dataIndex: "redirectedTo", key: "redirectedTo", width: 180 },
+                { title: "Теги", dataIndex: "tagsText", key: "tagsText" },
+              ]}
+              emptyText="Таких хостов не найдено."
+              exportFileName="physical_prod_hvcluster_redirected.csv"
+            />
+
+            <HvClusterCategoryTable
+              title={<Text strong>Сверка физических серверов по HVCLUSTER</Text>}
+              rows={physicalHvClusterRows}
+              exportFileName="physical_hvcluster_category_check.csv"
+            />
+
+            <GroupedTagTable
+              title={<Text strong>Группировка физических серверов по HVCLUSTER</Text>}
+              rows={physicalGroupedByHvCluster}
+              tagLabel="HVCLUSTER"
+              exportFileName="physical_grouped_by_hvcluster.csv"
+            />
+
+            <FilterableHostsTable
+              title={<Text strong>Физическое оборудование без HVCLUSTER</Text>}
+              extra={<Tag color="gold">{physicalEquipmentHosts.length}</Tag>}
+              rows={physicalEquipmentHosts}
+              columns={unmatchedColumns}
+              emptyText="Такое оборудование не найдено."
+              exportFileName="physical_equipment_without_hvcluster.csv"
             />
 
             <Card
@@ -1259,16 +2468,109 @@ const MacrosInfraCheck = () => {
         ) : null}
 
         <Card
+          title={<Text strong style={{ fontSize: 16 }}>Проверка инфраструктуры: хосты виртуализации</Text>}
+          size="small"
+        >
+          <Space direction="vertical" size="middle" style={{ display: "flex" }}>
+            <Space>
+              <Button type="primary" onClick={handleCheckVirtualization}>
+                Проверить хосты виртуализации
+              </Button>
+              <Button
+                onClick={() => {
+                  setVirtualizationHosts([]);
+                  setVirtualizationError("");
+                }}
+              >
+                Сбросить
+              </Button>
+            </Space>
+          </Space>
+        </Card>
+
+        {virtualizationError ? <Alert type="error" showIcon message={virtualizationError} /> : null}
+
+        {virtualizationSummary.total > 0 ? (
+          <>
+            <Card size="small">
+              <Space direction="vertical" size="middle" style={{ display: "flex" }}>
+                <Title level={5} style={{ margin: 0, color: "#f8fafc" }}>
+                  Хосты виртуализации
+                </Title>
+                <SummaryCards sections={virtualizationSections} />
+              </Space>
+            </Card>
+
+            <CoverageSummaryCard
+              title="Хосты виртуализации"
+              summary={virtualizationSummary}
+              coveragePercent={virtualizationCoveragePercent}
+            />
+
+            <Card
+              size="small"
+              title={<Text strong>Расшифровка цифр по хостам виртуализации</Text>}
+              extra={<Tag color="geekblue">{virtualizationRuleRows.length}</Tag>}
+            >
+              <Table
+                size="small"
+                rowKey="key"
+                dataSource={virtualizationRuleRows}
+                columns={physicalRuleColumns}
+                pagination={false}
+              />
+            </Card>
+
+            <FilterableHostsTable
+              title={<Text strong>3DC-Prod по HVCLUSTER, но ушли в более приоритетные группы</Text>}
+              extra={<Tag color="orange">{virtualizationProdExcludedRows.length}</Tag>}
+              rows={virtualizationProdExcludedRows}
+              columns={[
+                { title: "Host ID", dataIndex: "hostid", key: "hostid", width: 110 },
+                { title: "Technical name", dataIndex: "host", key: "host", width: 240 },
+                { title: "Имя", dataIndex: "name", key: "name", width: 280 },
+                { title: "HVCLUSTER", dataIndex: "hvcluster", key: "hvcluster", width: 260 },
+                { title: "Ушёл в группу", dataIndex: "redirectedTo", key: "redirectedTo", width: 180 },
+                { title: "Теги", dataIndex: "tagsText", key: "tagsText" },
+              ]}
+              emptyText="Таких хостов не найдено."
+              exportFileName="virtualization_prod_hvcluster_redirected.csv"
+            />
+
+            <GroupedTagTable
+              title={<Text strong>Группировка хостов виртуализации по HVCLUSTER</Text>}
+              rows={virtualizationGroupedByHvCluster}
+              tagLabel="HVCLUSTER"
+              exportFileName="virtualization_grouped_by_hvcluster.csv"
+            />
+
+            <FilterableHostsTable
+              title={<Text strong>Хосты виртуализации, которые не попали ни в одну категорию</Text>}
+              extra={<Tag color="orange">{virtualizationSummary.unmatched.length}</Tag>}
+              rows={virtualizationSummary.unmatched}
+              columns={unmatchedColumns}
+              emptyText="Все хосты виртуализации распределены."
+              exportFileName="virtualization_unmatched.csv"
+            />
+
+            {virtualizationSummary.overlaps.length > 0 ? (
+              <FilterableHostsTable
+                title={<Text strong>Хосты виртуализации, попавшие сразу в несколько категорий</Text>}
+                extra={<Tag color="blue">{virtualizationSummary.overlaps.length}</Tag>}
+                rows={virtualizationSummary.overlaps}
+                columns={overlapColumns}
+                emptyText="Пересечений не найдено."
+                exportFileName="virtualization_overlaps.csv"
+              />
+            ) : null}
+          </>
+        ) : null}
+
+        <Card
           title={<Text strong style={{ fontSize: 16 }}>Проверка инфраструктуры: виртуальные машины</Text>}
           size="small"
         >
           <Space direction="vertical" size="middle" style={{ display: "flex" }}>
-            <Text style={{ color: "#cbd5e1" }}>
-              Инвентаризация ВМ, считает все ВМ из zabbix с тегом `type=virtual`, и сравнивается с информацией из Vrops.
-            </Text>
-            <Text type="secondary">
-              Vrops host: <Text code>{VROPS_METRICS_HOST}</Text>
-            </Text>
             <Space>
               <Button type="primary" onClick={handleCheckVirtual}>
                 Проверить виртуальные машины
@@ -1281,6 +2583,7 @@ const MacrosInfraCheck = () => {
                   setVirtualManagementBackupQueryCount(0);
                   setVirtualZabbixCounts({
                     total: 0,
+                    cloud: 0,
                     management: 0,
                     dev: 0,
                     "dev-test": 0,
@@ -1289,6 +2592,7 @@ const MacrosInfraCheck = () => {
                   });
                   setVirtualZabbixHostLists({
                     total: [],
+                    cloud: [],
                     management: [],
                     dev: [],
                     "dev-test": [],
@@ -1306,7 +2610,7 @@ const MacrosInfraCheck = () => {
 
         {virtualError ? <Alert type="error" showIcon message={virtualError} /> : null}
 
-        {virtualSummary.total > 0 ? (
+        {virtualHosts.length > 0 ? (
           <>
             <Card size="small">
               <Space direction="vertical" size="middle" style={{ display: "flex" }}>
@@ -1335,6 +2639,24 @@ const MacrosInfraCheck = () => {
               coveragePercent={virtualCoveragePercent}
            />
 
+            <FilterableHostsTable
+              title={<Text strong>Хосты в облаке</Text>}
+              extra={<Tag color="cyan">{enabledCloudVirtualHosts.length}</Tag>}
+              rows={enabledCloudVirtualHosts.map((host) => ({
+                key: host.hostid,
+                hostid: host.hostid,
+                host: host.host,
+                name: host.name,
+                enabled: isHostEnabled(host),
+                hasAgent: hasAgentInterface(host),
+                inMaintenance: isInMaintenance(host),
+                tagsText: formatTags(host),
+              }))}
+              columns={unmatchedColumns}
+              emptyText="Таких виртуальных машин не найдено."
+              exportFileName="virtual_cloud_hosts.csv"
+            />
+
             <Card
               size="small"
               title={<Text strong>Сверка Vrops с Zabbix по виртуальным машинам</Text>}
@@ -1348,6 +2670,7 @@ const MacrosInfraCheck = () => {
                 pagination={false}
               />
             </Card>
+
 
             <GroupedTagTable
               title={<Text strong>Группировка ВМ по HVNAME</Text>}
@@ -1370,6 +2693,40 @@ const MacrosInfraCheck = () => {
               columns={unmatchedColumns}
               emptyText="Все виртуальные машины распределены."
               exportFileName="virtual_unmatched.csv"
+              renderBulkActions={({ filteredRows, selectedRows, clearSelection }) => (
+                <>
+                  {/* <Input
+                    placeholder="Имя тега"
+                    value={virtualUnmatchedTagName}
+                    onChange={(event) => setVirtualUnmatchedTagName(event.target.value)}
+                    style={{ width: 180 }}
+                  />
+                  <Input
+                    placeholder="Значение тега"
+                    value={virtualUnmatchedTagValue}
+                    onChange={(event) => setVirtualUnmatchedTagValue(event.target.value)}
+                    style={{ width: 220 }}
+                  />
+                  <Button
+                    onClick={async () => {
+                      const success = await handleAddTagToVirtualHosts(selectedRows, "выбранные");
+                      if (success) clearSelection();
+                    }}
+                    disabled={!selectedRows.length || loading}
+                  >
+                    Добавить тег к выбранным
+                  </Button>
+                  <Button
+                    onClick={async () => {
+                      const success = await handleAddTagToVirtualHosts(filteredRows, "все отфильтрованные");
+                      if (success) clearSelection();
+                    }}
+                    disabled={!filteredRows.length || loading}
+                  >
+                    Добавить тег ко всем
+                  </Button> */}
+                </>
+              )}
             />
 
             {virtualSummary.overlaps.length > 0 ? (
