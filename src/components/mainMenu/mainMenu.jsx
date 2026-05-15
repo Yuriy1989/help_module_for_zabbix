@@ -68,6 +68,10 @@ const items = [
         label: <NavLink to="/reportsTrends">Отчеты по трендам</NavLink>,
         key: "/reportsTrends",
       },
+      {
+        label: <NavLink to="/reportsHostItems">Отчеты по item хоста</NavLink>,
+        key: "/reportsHostItems",
+      },
     ],
   },
   {
@@ -82,6 +86,10 @@ const items = [
       {
         label: <NavLink to="/descriptionReplace">Поиск/замена в description</NavLink>,
         key: "/descriptionReplace",
+      },
+      {
+        label: <NavLink to="/notificationTagReplace">Поиск/замена notification tag</NavLink>,
+        key: "/notificationTagReplace",
       },
     ],
   },

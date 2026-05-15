@@ -13,6 +13,7 @@ const exportToExcelHosts = (dataZabbixHosts) => {
     { header: "hostid", key: "hostId", width: 20 },
     { header: "Примечание по host", key: "hostDescription", width: 20 },
     { header: "Описание tags по host", key: "hostTags", width: 20 },
+    { header: "Макросы host", key: "hostMacros", width: 45 },
     { header: "status (0 - активен, 1 - выключен)", key: "status", width: 7 },
   ];
 
@@ -23,6 +24,7 @@ const exportToExcelHosts = (dataZabbixHosts) => {
     "hostid",
     "Примечание по host",
     "Описание tags по host",
+    "Макросы host",
     "status (0 - антивен, 1 - выключен)",
   ];
 
@@ -35,6 +37,7 @@ const exportToExcelHosts = (dataZabbixHosts) => {
       description,
       host,
       hostid,
+      macros,
       status,
       tags,
     }, index) => ({
@@ -44,6 +47,13 @@ const exportToExcelHosts = (dataZabbixHosts) => {
       hostDescription: description || "-",
       hostTags: Array.isArray(tags)
         ? tags.map((item) => `${item.tag}: ${item.value}`).join(", ")
+        : "-",
+      hostMacros: Array.isArray(macros) && macros.length
+        ? macros
+            .map((item) =>
+              `${item.macro || "-"}${item.value ? ` = ${item.value}` : ""}`
+            )
+            .join(", ")
         : "-",
       description: description,
       status: status,

@@ -46,6 +46,18 @@ const PROD_PHYSICAL_CLUSTERS = [
   "dc1-esxi212.vseinstrumenti.ru",
   "dc3-esxi125.vseinstrumenti.ru",
 ];
+const PROD_PHYSICAL_WITHOUT_VIRTUALIZATION_CLUSTERS = [
+  "DC1-Cluster01",
+  "DC2-Cluster01",
+  "DC3-Cluster01",
+  "DC3-Cluster02",
+  "DC2-Cluster02",
+  "DC1-Cluster02-vcenter03",
+  "DC2-Cluster02-vcenter03",
+  "DC3-Cluster02-vcenter03",
+  "dc1-esxi212.vseinstrumenti.ru",
+  "dc3-esxi125.vseinstrumenti.ru",
+];
 const PROD_HVHOST_CLUSTERS = [
   "DC2-Cluster01",
   "DC1-Cluster01",
@@ -362,6 +374,93 @@ const buildVirtualSections = (hosts, officeHosts, devHosts, managementHosts, pro
 
 const DEV_HVHOST_CLUSTERS = ["ClusterOX1-02", "ClusterOX1-03", "DC4-Cluster01", "DC4-Cluster02"];
 const HYPERVISOR_TEMPLATE_ID = "25527";
+
+const buildPhysicalWithoutVirtualizationSections = (hosts) => {
+  const management = (hosts || []).filter(
+    (host) =>
+      hasTagValue(host, "type", "physical") &&
+      !hasTag(host, "VMNAME") &&
+      !hasTag(host, "HVNAME") &&
+      (
+        hasTagValue(host, "Organization_Service", "infra-bckp") ||
+        hasAnyTagValue(host, "HVCLUSTER", MGMT_CLUSTERS)
+      ),
+  );
+
+  const devTest = (hosts || []).filter(
+    (host) =>
+      hasTagValue(host, "dctest", "DEV-test") &&
+      !hasTag(host, "HVNAME"),
+  );
+
+  const dev = (hosts || []).filter(
+    (host) =>
+      hasTagValue(host, "type", "physical") &&
+      (
+        (
+          hasAnyTagValue(host, "HVCLUSTER", DEV_CLUSTERS) &&
+          !hasTag(host, "VMNAME") &&
+          !hasTag(host, "HVNAME")
+        ) ||
+        hasTagValueCi(host, "zone", "dev")
+      ),
+  );
+
+  const offices = (hosts || []).filter(
+    (host) =>
+      (
+        hasAnyTagValue(host, "HVCLUSTER", OFFICE_VM_CLUSTERS) &&
+        !hasTag(host, "VMNAME") &&
+        !hasTag(host, "HVNAME")
+      ) ||
+      (
+        hasTagValue(host, "type", "physical") &&
+        hasTagValue(host, "service", "active-mon") &&
+        hasInfraName(host, OFFICE_PHYSICAL_HOSTS)
+      ),
+  );
+
+  const prod = (hosts || []).filter(
+    (host) =>
+      (
+        hasTagValue(host, "type", "physical") &&
+        hasTagValue(host, "service", "active-mon") &&
+        !hasInfraName(host, OFFICE_PHYSICAL_HOSTS)
+      ) ||
+      (
+        hasTagValue(host, "type", "physical") &&
+        hasTagValue(host, "service", "passive-mon")
+      ) ||
+      (
+        hasAnyTagValue(host, "HVCLUSTER", PROD_PHYSICAL_WITHOUT_VIRTUALIZATION_CLUSTERS) &&
+        !hasTag(host, "VMNAME") &&
+        !hasTag(host, "dctest") &&
+        !hasTag(host, "HVNAME")
+      ) ||
+      (
+        hasTagValue(host, "type", "physical") &&
+        hasTagValueCi(host, "zone", "3dc") &&
+        !hasInfraName(host, ["dc2-tape-loader"])
+      ),
+  );
+
+  const totalHosts = [
+    ...prod,
+    ...dev,
+    ...devTest,
+    ...offices,
+    ...management,
+  ];
+
+  return [
+    { key: "total", title: "Всего", hosts: totalHosts },
+    { key: "prod", title: "3DC-Prod", hosts: prod },
+    { key: "dev", title: "DEV", hosts: dev },
+    { key: "dev-test", title: "DEV-test", hosts: devTest },
+    { key: "offices", title: "Офисы + склады", hosts: offices },
+    { key: "management", title: "Management + РК", hosts: management },
+  ];
+};
 
 const buildVirtualizationSections = (hosts) => {
   const assignedIds = new Set();
@@ -1595,6 +1694,7 @@ const MacrosInfraCheck = () => {
   const [physicalHosts, setPhysicalHosts] = useState([]);
   const [officeHosts, setOfficeHosts] = useState([]);
   const [officeQueryCount, setOfficeQueryCount] = useState(0);
+  const [physicalWithoutVirtualizationHostsData, setPhysicalWithoutVirtualizationHostsData] = useState([]);
   const [virtualizationHosts, setVirtualizationHosts] = useState([]);
   const [virtualHosts, setVirtualHosts] = useState([]);
   const [virtualVropsItems, setVirtualVropsItems] = useState([]);
@@ -1619,6 +1719,7 @@ const MacrosInfraCheck = () => {
     offices: [],
   });
   const [physicalError, setPhysicalError] = useState("");
+  const [physicalWithoutVirtualizationError, setPhysicalWithoutVirtualizationError] = useState("");
   const [virtualizationError, setVirtualizationError] = useState("");
   const [virtualError, setVirtualError] = useState("");
   const [virtualUnmatchedTagName, setVirtualUnmatchedTagName] = useState("");
@@ -1695,7 +1796,18 @@ const MacrosInfraCheck = () => {
     () => buildPhysicalProdExcludedRows(physicalServerHosts, physicalSections),
     [physicalSections, physicalServerHosts],
   );
-
+  const physicalWithoutVirtualizationSections = useMemo(
+    () => buildPhysicalWithoutVirtualizationSections(physicalWithoutVirtualizationHostsData),
+    [physicalWithoutVirtualizationHostsData],
+  );
+  const physicalWithoutVirtualizationSummary = useMemo(
+    () =>
+      buildCoverageSummary(
+        physicalWithoutVirtualizationHostsData,
+        physicalWithoutVirtualizationSections,
+      ),
+    [physicalWithoutVirtualizationHostsData, physicalWithoutVirtualizationSections],
+  );
   const enabledVirtualHosts = useMemo(
     () => filterExcludedVmLocations(filterEnabledHosts(virtualHosts)),
     [virtualHosts],
@@ -1864,6 +1976,48 @@ const MacrosInfraCheck = () => {
       setPhysicalHosts([]);
       setOfficeHosts([]);
       setOfficeQueryCount(0);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckPhysicalWithoutVirtualization = async () => {
+    setPhysicalWithoutVirtualizationError("");
+    setLoading(true);
+
+    try {
+      const hosts = await api.rpc({
+        server: ZABBIX_SERVER,
+        auth: TOKEN,
+        method: "host.get",
+        params: {
+          output: ["hostid", "host", "name", "maintenance_status", "status"],
+          selectInterfaces: ["interfaceid", "type", "ip"],
+          filter: { status: 0 },
+          tags: [{ tag: "type", value: "physical", operator: 1 }],
+          selectTags: ["tag", "value"],
+        },
+        timeoutMs: 20000,
+      });
+
+      const rawPhysicalHosts = Array.isArray(hosts) ? hosts : [];
+      const sections = buildPhysicalWithoutVirtualizationSections(rawPhysicalHosts);
+      const withoutVirtualizationHosts = uniqHostsById(
+        sections
+          .filter((section) => section.key !== "total")
+          .flatMap((section) => section.hosts || []),
+      );
+
+      setPhysicalWithoutVirtualizationHostsData(withoutVirtualizationHosts);
+      message.success(
+        `Найдено физических серверов без хостов виртуализации: ${withoutVirtualizationHosts.length}`,
+      );
+    } catch (e) {
+      console.error(e);
+      setPhysicalWithoutVirtualizationError(
+        e?.message || "Не удалось получить данные по физическим серверам без хостов виртуализации",
+      );
+      setPhysicalWithoutVirtualizationHostsData([]);
     } finally {
       setLoading(false);
     }
@@ -2464,6 +2618,84 @@ const MacrosInfraCheck = () => {
                 />
               </Card>
             ) : null}
+          </>
+        ) : null}
+
+        <Card
+          title={<Text strong style={{ fontSize: 16 }}>Проверка инфраструктуры: физические серверы без хостов виртуализации</Text>}
+          size="small"
+        >
+          <Space direction="vertical" size="middle" style={{ display: "flex" }}>
+            <Text style={{ color: "#cbd5e1" }}>
+              Отдельная выборка по точным правилам `host.get` для физических серверов без хостов виртуализации
+            </Text>
+            <Space>
+              <Button type="primary" onClick={handleCheckPhysicalWithoutVirtualization}>
+                Проверить физические серверы без хостов виртуализации
+              </Button>
+              <Button
+                onClick={() => {
+                  setPhysicalWithoutVirtualizationHostsData([]);
+                  setPhysicalWithoutVirtualizationError("");
+                }}
+              >
+                Сбросить
+              </Button>
+            </Space>
+          </Space>
+        </Card>
+
+        {physicalWithoutVirtualizationError ? (
+          <Alert type="error" showIcon message={physicalWithoutVirtualizationError} />
+        ) : null}
+
+        {physicalWithoutVirtualizationSummary.total > 0 ? (
+          <>
+            <Card size="small">
+              <Space direction="vertical" size="middle" style={{ display: "flex" }}>
+                <Title level={5} style={{ margin: 0, color: "#f8fafc" }}>
+                  Физические серверы без хостов виртуализации
+                </Title>
+                <SummaryCards
+                  sections={physicalWithoutVirtualizationSections}
+                  onExportSection={(section) => {
+                    try {
+                      downloadCsv(
+                        buildHostExportRows(section.hosts || []),
+                        `physical_without_virtualization_${section.key}.csv`,
+                      );
+                    } catch (error) {
+                      message.error(error?.message || "Не удалось выгрузить CSV");
+                    }
+                  }}
+                />
+              </Space>
+            </Card>
+
+            <FilterableHostsTable
+              title={<Text strong>Физические серверы без хостов виртуализации</Text>}
+              extra={<Tag color="volcano">{physicalWithoutVirtualizationHostsData.length}</Tag>}
+              rows={physicalWithoutVirtualizationHostsData.map((host) => ({
+                key: host.hostid,
+                hostid: host.hostid,
+                host: host.host,
+                name: host.name,
+                hvcluster: getTagValues(host, "HVCLUSTER").join(", ") || "—",
+                enabled: isHostEnabled(host),
+                hasAgent: hasAgentInterface(host),
+                inMaintenance: isInMaintenance(host),
+                tagsText: formatTags(host),
+              }))}
+              columns={[
+                { title: "Host ID", dataIndex: "hostid", key: "hostid", width: 110 },
+                { title: "Technical name", dataIndex: "host", key: "host", width: 240 },
+                { title: "Имя", dataIndex: "name", key: "name", width: 280 },
+                { title: "HVCLUSTER", dataIndex: "hvcluster", key: "hvcluster", width: 240 },
+                { title: "Теги", dataIndex: "tagsText", key: "tagsText" },
+              ]}
+              emptyText="Таких физических серверов не найдено."
+              exportFileName="physical_without_virtualization_hosts.csv"
+            />
           </>
         ) : null}
 

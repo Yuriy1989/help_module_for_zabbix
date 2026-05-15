@@ -4,12 +4,12 @@ import { Table, Input, Button, Space, Tag, Tooltip } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 
 const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
-  const safeRows = Array.isArray(dataZabbixHosts) ? dataZabbixHosts : [];
-
   // ---------- helpers ----------
   const [pagination, setPagination] = useState({ current: 1, pageSize: 20 });
 
   const dataSource = useMemo(() => {
+    const safeRows = Array.isArray(dataZabbixHosts) ? dataZabbixHosts : [];
+
     return safeRows.map((row, idx) => {
       const ip = row?.interfaces?.[0]?.ip ?? "-";
       return {
@@ -21,24 +21,20 @@ const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
         ip,
         description: row?.description ?? "-",
         tags: Array.isArray(row?.tags) ? row.tags : [],
+        macros: Array.isArray(row?.macros) ? row.macros : [],
         status: row?.status, // 0 enabled, 1 disabled
       };
     });
-  }, [safeRows]);
+  }, [dataZabbixHosts]);
 
   // --- поиск в колонках (AntD шаблон)
-  const [searchText, setSearchText] = useState("");
-  const [searchedColumn, setSearchedColumn] = useState("");
   const searchInput = useRef(null);
 
-  const handleSearch = (selectedKeys, confirm, dataIndex) => {
+  const handleSearch = (selectedKeys, confirm) => {
     confirm();
-    setSearchText(selectedKeys[0] || "");
-    setSearchedColumn(dataIndex);
   };
   const handleReset = (clearFilters) => {
     clearFilters?.();
-    setSearchText("");
   };
 
   const getColumnSearchProps = (dataIndex, placeholder = "Search") => ({
@@ -80,8 +76,6 @@ const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
             size="small"
             onClick={() => {
               confirm({ closeDropdown: false });
-              setSearchText(selectedKeys?.[0] || "");
-              setSearchedColumn(dataIndex);
             }}
           >
             Filter
@@ -264,6 +258,77 @@ const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
           .includes((value ?? "").toString().toLowerCase()),
     },
     {
+      title: "macros",
+      dataIndex: "macros",
+      key: "macros",
+      width: 420,
+      render: (macros) =>
+        Array.isArray(macros) && macros.length ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            {macros.map((macro, index) => (
+              <Tooltip
+                key={`${macro?.hostmacroid ?? macro?.macro ?? "macro"}-${index}`}
+                title={`${macro?.macro ?? ""}${macro?.value ? ` = ${macro.value}` : ""}`}
+                placement="topLeft"
+              >
+                <span
+                  style={{
+                    display: "inline-block",
+                    maxWidth: 380,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {`${macro?.macro ?? ""}${macro?.value ? ` = ${macro.value}` : ""}`}
+                </span>
+              </Tooltip>
+            ))}
+          </div>
+        ) : (
+          "-"
+        ),
+      filterDropdown: ({
+        setSelectedKeys,
+        selectedKeys,
+        confirm,
+        clearFilters,
+        close,
+      }) => (
+        <div style={{ padding: 8 }} onKeyDown={(e) => e.stopPropagation()}>
+          <Input
+            placeholder="Search macros"
+            value={selectedKeys?.[0]}
+            onChange={(e) =>
+              setSelectedKeys(e.target.value ? [e.target.value] : [])
+            }
+            onPressEnter={() => confirm()}
+            style={{ marginBottom: 8, display: "block" }}
+            allowClear
+          />
+          <Space>
+            <Button type="primary" onClick={() => confirm()} size="small">
+              Search
+            </Button>
+            <Button onClick={() => clearFilters?.()} size="small">
+              Reset
+            </Button>
+            <Button type="link" size="small" onClick={close}>
+              Close
+            </Button>
+          </Space>
+        </div>
+      ),
+      filterIcon: (filtered) => (
+        <SearchOutlined style={{ color: filtered ? "#7c3aed" : undefined }} />
+      ),
+      onFilter: (value, record) =>
+        (record?.macrosForFilter || "")
+          .toString()
+          .toLowerCase()
+          .includes((value ?? "").toString().toLowerCase()),
+    },
+    {
       title: "status",
       dataIndex: "status",
       key: "status",
@@ -321,6 +386,11 @@ const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
               .map((t) => `${t?.tag ?? ""}${t?.value ? `:${t.value}` : ""}`)
               .join(", ")
           : "",
+        macrosForFilter: Array.isArray(r.macros)
+          ? r.macros
+              .map((m) => `${m?.macro ?? ""}${m?.value ? `:${m.value}` : ""}`)
+              .join(", ")
+          : "",
       })),
     [dataSource]
   );
@@ -334,7 +404,7 @@ const TableDataHostsAntd = ({ dataZabbixHosts = [] }) => {
       sticky
       rowKey="key"
       rowClassName={(_, idx) => (idx % 2 === 0 ? "row-even" : "row-odd")}
-      scroll={{ x: 1200, y: 520 }}
+      scroll={{ x: 1650, y: 520 }}
       pagination={{
         current: pagination.current,
         pageSize: pagination.pageSize,

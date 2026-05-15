@@ -340,6 +340,32 @@ class Api {
       .catch(console.log);
   }
 
+  getHostMacros(authToken, server, hostIds = []) {
+    if (!Array.isArray(hostIds) || hostIds.length === 0) {
+      return Promise.resolve({ result: [] });
+    }
+
+    return fetch(`${server}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "usermacro.get",
+        params: {
+          hostids: hostIds,
+          output: ["hostmacroid", "hostid", "macro", "value"],
+          sortfield: "macro",
+        },
+        id: 20002,
+      }),
+    })
+      .then((res) => this._getResponse(res))
+      .catch(console.log);
+  }
+
   getItemByHosts(authToken, server, hosts) {
     return fetch(`${server}`, {
       method: "POST",
@@ -363,6 +389,58 @@ class Api {
     })
       .then((res) => this._getResponse(res))
       .catch(console.log);
+  }
+
+  async getHostsByName(authToken, server, hostName) {
+    const name = String(hostName ?? "").trim();
+
+    if (!name) {
+      return { result: [] };
+    }
+
+    const result = await this.rpc({
+      server,
+      auth: authToken,
+      method: "host.get",
+      params: {
+        output: ["hostid", "host", "name"],
+        search: {
+          name,
+          host: name,
+        },
+        searchByAny: true,
+        searchWildcardsEnabled: true,
+        sortfield: "name",
+      },
+      id: 21001,
+      timeoutMs: 20000,
+    });
+
+    return { result: result || [] };
+  }
+
+  async getItemsByHosts(authToken, server, hostIds = []) {
+    const ids = Array.isArray(hostIds) ? hostIds.filter(Boolean) : [hostIds].filter(Boolean);
+
+    if (ids.length === 0) {
+      return { result: [] };
+    }
+
+    const result = await this.rpc({
+      server,
+      auth: authToken,
+      method: "item.get",
+      params: {
+        output: ["itemid", "hostid", "name", "key_", "url", "query_fields"],
+        hostids: ids,
+        selectHosts: ["hostid", "host", "name"],
+        sortfield: "name",
+      },
+      id: 21002,
+      timeoutMs: 30000,
+    });
+
+    return { result: result || [] };
   }
 
   getAllTriggersByHost(authToken, server, hostIds) {

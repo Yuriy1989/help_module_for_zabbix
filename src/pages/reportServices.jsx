@@ -10,6 +10,42 @@ import { ZABBIX_SERVER, TOKEN } from "../utils/constants";
 import "./reportServices.css"; // Подключаем стили
 const { Option } = Select;
 
+const dedupeHostsById = (hosts = []) => {
+  const hostMap = new Map();
+
+  hosts.forEach((host) => {
+    if (!host?.hostid) {
+      return;
+    }
+
+    hostMap.set(host.hostid, host);
+  });
+
+  return Array.from(hostMap.values());
+};
+
+const mergeMacrosIntoHosts = (hosts = [], macros = []) => {
+  const macrosByHostId = macros.reduce((acc, macro) => {
+    const hostId = macro?.hostid;
+
+    if (!hostId) {
+      return acc;
+    }
+
+    if (!acc[hostId]) {
+      acc[hostId] = [];
+    }
+
+    acc[hostId].push(macro);
+    return acc;
+  }, {});
+
+  return hosts.map((host) => ({
+    ...host,
+    macros: macrosByHostId[host.hostid] || [],
+  }));
+};
+
 const ReportServices = () => {
   const [dataZabbix, setDataZabbix] = useState();
   const [dataZabbixHosts, setDataZabbixHosts] = useState();
@@ -56,8 +92,19 @@ const ReportServices = () => {
           service
         );
         allHosts = [...allHosts, ...hosts.result];
-        setDataZabbixHosts(allHosts);
       }
+
+      const uniqueHosts = dedupeHostsById(allHosts);
+      const hostIds = uniqueHosts.map((host) => host.hostid);
+      const macrosResponse = await api.getHostMacros(
+        TOKEN,
+        ZABBIX_SERVER,
+        hostIds
+      );
+
+      setDataZabbixHosts(
+        mergeMacrosIntoHosts(uniqueHosts, macrosResponse?.result || [])
+      );
     } catch (error) {
       console.error("Ошибка при запросе данных:", error);
     } finally {

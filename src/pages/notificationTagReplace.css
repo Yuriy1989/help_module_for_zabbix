@@ -1,0 +1,104 @@
+.notificationTagReplace {
+  margin: 10px;
+}
+
+.notificationTagReplace__card .ant-card-head-title,
+.notificationTagReplace__card .ant-card-extra,
+.notificationTagReplace__card .ant-card-body {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.notificationTagReplace__description,
+.notificationTagReplace__label,
+.notificationTagReplace__replaceValue {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.notificationTagReplace__controls {
+  width: 100%;
+}
+
+.notificationTagReplace__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notificationTagReplace__stats {
+  margin-top: 6px;
+}
+
+.notificationTagReplace__inlineTag {
+  margin-inline-start: 6px;
+}
+
+.notificationTagReplace__card .ant-table {
+  background: transparent !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+.notificationTagReplace__card .ant-table-container {
+  background: rgba(0, 0, 0, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+}
+
+.notificationTagReplace__card .ant-table-thead > tr > th {
+  color: rgba(255, 255, 255, 0.92) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+.notificationTagReplace__card .ant-table-tbody > tr > td {
+  color: rgba(255, 255, 255, 0.9) !important;
+  background: rgba(0, 0, 0, 0.12) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.notificationTagReplace__card .ant-table-tbody > tr:nth-child(even) > td {
+  background: rgba(0, 0, 0, 0.18) !important;
+}
+
+.notificationTagReplace__card .ant-table-tbody > tr:hover > td {
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.notificationTagReplace__titleCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notificationTagReplace__title {
+  color: rgba(255, 255, 255, 0.94);
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.notificationTagReplace__meta {
+  color: rgba(255, 255, 255, 0.72);
+  white-space: pre-wrap;
+}
+
+.notificationTagReplace__metaLabel {
+  color: rgba(255, 255, 255, 0.56);
+  margin-inline: 8px 4px;
+}
+
+.notificationTagReplace__metaLabel:first-child {
+  margin-inline-start: 0;
+}
+
+.notificationTagReplace__tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 768px) {
+  .notificationTagReplace__field,
+  .notificationTagReplace__field .ant-input-affix-wrapper,
+  .notificationTagReplace__field .ant-input {
+    width: 100% !important;
+  }
+}

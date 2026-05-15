@@ -17,6 +17,8 @@ import ReportJiraIncidents from "../../pages/reportJiraIncidents";
 import DescriptionReplace from "../../pages/descriptionReplace";
 import MacrosInfraCheck from "../../pages/macrosInfraCheck";
 import Home from "../../pages/home";
+import NotificationTagReplace from "../../pages/notificationTagReplace";
+import ReportHostItems from "../../pages/reportHostItems";
 
 function App() {
   return (
@@ -34,8 +36,10 @@ function App() {
           <Route path="/reportsError" element={<ReportError />} />
           <Route path="/reportsLoop" element={<ReportLoop />} />
           <Route path="/macros" element={<Macros />} />
+          <Route path="/notificationTagReplace" element={<NotificationTagReplace />} />
           <Route path="/macrosInfraCheck" element={<MacrosInfraCheck />} />
           <Route path="/reportsTrends" element={<ReportTrends />} />
+          <Route path="/reportsHostItems" element={<ReportHostItems />} />
           <Route path="/reportsTemplatesCheck" element={<ReportTemplatesCheck />} />
           <Route path="/jiraIncidents" element={<ReportJiraIncidents />} />
           <Route path="/descriptionReplace" element={<DescriptionReplace />} />

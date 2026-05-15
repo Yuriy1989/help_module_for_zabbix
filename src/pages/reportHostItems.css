@@ -1,0 +1,29 @@
+body {
+  background: #0b1221;
+  color: #e2e8f0;
+}
+
+.report-host-items-page {
+  padding: 12px;
+}
+
+.report-host-items-table .ant-table-cell {
+  vertical-align: top;
+}
+
+.report-host-items-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}

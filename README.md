@@ -216,11 +216,6 @@ cd web_api_for_zabbix
   |
   +-- docker-compose.yml
   |
-  +-- SSL сертификаты:
-      /usr/local/openresty/nginx/conf/ssl.crt
-      /usr/local/openresty/nginx/conf/ssl.key
-  |
-  v
 Контейнер frontendzabbix
   |
   +-- nginx
@@ -228,16 +223,9 @@ cd web_api_for_zabbix
   +-- proxy /jira-api -> Jira
 ```
 
-## 4. Убедиться, что сертификаты существуют
+## 4. HTTPS
 
-Сейчас контейнер ожидает эти файлы на хосте:
-
-```bash
-/usr/local/openresty/nginx/conf/ssl.crt
-/usr/local/openresty/nginx/conf/ssl.key
-```
-
-Если пути у вас другие, измените их в `docker-compose.yml`.
+Сертификаты в контейнер монтировать не нужно. HTTPS должен завершаться на внешнем nginx сервера, а контейнер `frontendzabbix` внутри отдает приложение по обычному HTTP на порту `4001`.
 
 ## 5. Собрать и запустить контейнер
 
@@ -275,13 +263,26 @@ sudo docker-compose logs -f
 
 ## 8. Открыть приложение
 
-После запуска приложение будет доступно по адресу сервера на порту `4001`.
+После запуска контейнер будет доступен локально на порту `4001`, а пользователи должны открывать приложение через внешний nginx по HTTPS.
 
-Пример:
+Если приложение публикуется за уже существующим nginx в подпути `/reactWebModule`, используйте внешний location с завершающим `/`:
 
-```text
-https://<IP-или-DNS-имя-сервера>:4001
+```nginx
+location = /reactWebModule {
+    return 301 /reactWebModule/;
+}
+
+location /reactWebModule/ {
+    proxy_pass http://127.0.0.1:4001/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
 ```
+
+React build уже настроен на публичный путь `/reactWebModule`, а `BrowserRouter` использует этот путь как `basename`.
 
 ## 9. Как обновить production
 
