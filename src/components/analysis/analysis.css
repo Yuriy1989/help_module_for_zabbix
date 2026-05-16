@@ -81,3 +81,70 @@ body {
   background: rgba(245, 158, 11, 0.15);
   color: #fbbf24;
 }
+
+.analysis-page,
+.analysis-section {
+  display: flex;
+}
+
+.analysis-page {
+  padding: 12px;
+}
+
+.analysis-card,
+.analysis-section {
+  margin: 10px;
+}
+
+.analysis-card-title {
+  font-size: 16px;
+}
+
+.analysis-control {
+  width: 300px;
+}
+
+.analysis-control--spaced-right {
+  margin-right: 10px;
+}
+
+.analysis-control--spaced-left {
+  margin-left: 10px;
+}
+
+.analysis-actions,
+.analysis-export-button {
+  margin-top: 10px;
+}
+
+.analysis-details-card .ant-card-body {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.analysis-error {
+  color: #f87171;
+}
+
+.analysis-table,
+.analysis-tag {
+  font-size: 12px;
+}
+
+.analysis-severity {
+  color: #ffffff;
+  text-align: center;
+  border-radius: 4px;
+}
+
+.analysis-severity--average {
+  background-color: #ff7300;
+}
+
+.analysis-severity--high {
+  background-color: #cd5c5c;
+}
+
+.analysis-severity--disaster {
+  background-color: #ff0000;
+}

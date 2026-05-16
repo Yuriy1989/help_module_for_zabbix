@@ -52,10 +52,6 @@ const items = [
         label: <NavLink to="/reportsGroups">Отчеты по группам</NavLink>,
         key: "/reportsGroups",
       },
-      // {
-      //   label: <NavLink to="/reportsScripts">Отчеты по scripts</NavLink>,
-      //   key: "/reportsScripts",
-      // },
       {
         label: <NavLink to="/reportsError">Отчеты по дублирующим IP</NavLink>,
         key: "/reportsError",

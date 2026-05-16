@@ -21,7 +21,8 @@ const { Title, Text } = Typography;
 const sections = [
   {
     title: "Аналитика, проверки и аудит",
-    description: "Инструменты аналитики, контроля качества конфигурации и аудита конфигурации хостов.",
+    description:
+      "Инструменты аналитики, контроля качества конфигурации и аудита конфигурации хостов.",
     icon: <ControlOutlined />,
     theme: "audit",
     items: [
@@ -40,7 +41,8 @@ const sections = [
       {
         title: "Проверка инцидентов Jira",
         path: "/jiraIncidents",
-        description: "Проверка заполнения инцидентов запросом информации из Jira.",
+        description:
+          "Проверка заполнения инцидентов запросом информации из Jira.",
         icon: <AlertOutlined />,
       },
       {
@@ -53,7 +55,8 @@ const sections = [
   },
   {
     title: "Отчеты",
-    description: "Ежедневные выгрузки отчетов по сервисам, шаблонам, группам, трендам и другим сущностям для контроля состояния и выявления проблем.",
+    description:
+      "Ежедневные выгрузки отчетов по сервисам, шаблонам, группам, трендам и другим сущностям для контроля состояния и выявления проблем.",
     icon: <BarChartOutlined />,
     theme: "reports",
     items: [
@@ -75,12 +78,6 @@ const sections = [
         description: "Выгрузка триггеров и хостов в разрезе групп zabbix.",
         icon: <ApartmentOutlined />,
       },
-      // {
-      //   title: "Отчеты по scripts",
-      //   path: "/reportsScripts",
-      //   description: "Поиск script/item-конфигураций.",
-      //   icon: <CodeOutlined />,
-      // },
       {
         title: "Отчеты по дублирующим IP",
         path: "/reportsError",
@@ -90,7 +87,8 @@ const sections = [
       {
         title: "Отчеты по событиям",
         path: "/reportsLoop",
-        description: "Выгрузка событий в разрезе severity, с возможностью фильтрации по группам.",
+        description:
+          "Выгрузка событий в разрезе severity, с возможностью фильтрации по группам.",
         icon: <AlertOutlined />,
       },
       {
@@ -99,12 +97,19 @@ const sections = [
         description: "Выгрузка трендов и истории по item.",
         icon: <FundOutlined />,
       },
+      {
+        title: "Отчеты по item хоста",
+        path: "/reportsHostItems",
+        description: "Выгрузка информации по item хоста.",
+        icon: <FundOutlined />,
+      },
     ],
   },
-  
+
   {
     title: "Использование макросов",
-    description: "Использование макросов для ускорения типовых административных задач.",
+    description:
+      "Использование макросов для ускорения типовых административных задач.",
     icon: <ToolOutlined />,
     theme: "changes",
     items: [
@@ -117,7 +122,15 @@ const sections = [
       {
         title: "Поиск/замена в description",
         path: "/descriptionReplace",
-        description: "Поиск и замена описаний description по хостам и триггерам.",
+        description:
+          "Поиск и замена описаний description по хостам и триггерам.",
+        icon: <SearchOutlined />,
+      },
+      {
+        title: "Поиск и замена тега notification",
+        path: "/notificationTagReplace",
+        description:
+          "Поиск и замена тега notification по хостам и триггерам.",
         icon: <SearchOutlined />,
       },
     ],
@@ -126,7 +139,10 @@ const sections = [
 
 const featureFacts = [
   { value: `${sections.length}`, label: "ключевых раздела" },
-  { value: `${sections.reduce((total, section) => total + section.items.length, 0)}`, label: "рабочих модулей" },
+  {
+    value: `${sections.reduce((total, section) => total + section.items.length, 0)}`,
+    label: "рабочих модулей",
+  },
 ];
 
 const Home = () => {
@@ -140,7 +156,9 @@ const Home = () => {
             Панель быстрого старта для отчетов, проверок и массовых изменений
           </Title>
           <Text className="home-hero__description">
-            Информация берется из Zabbix API и Jira и представляется в виде удобных отчетов, инструментов аудита и массовых операций для администраторов мониторинга.
+            Информация берется из Zabbix API и Jira и представляется в виде
+            удобных отчетов, инструментов аудита и массовых операций для
+            администраторов мониторинга.
           </Text>
 
           <div className="home-hero__facts">

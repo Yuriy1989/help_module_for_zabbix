@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Select, Space, Button, Card, Spin, ConfigProvider, theme } from "antd";
 import { api } from "../utils/Api";
-import exportToExcelDefault from "../utils/exportToExcel";
 import exportToExcelGroupForTriggers from "../utils/exportToExcelGroupForTriggers";
 import exportToExcelHosts from "../utils/exportToExcelHosts";
 import TableHostsWithGroups from "../components/table/TableHostsWithGroups";
@@ -12,7 +11,6 @@ import TableTriggersDark from "../components/table/TableTriggersDark";
 const ReportsGroups = () => {
   const { Option } = Select;
 
-  const [dataZabbix, setDataZabbix] = useState();
   const [dataTriggers, setDataTriggers] = useState();
   const [dataZabbixHosts, setDataZabbixHosts] = useState();
   const [loading, setLoading] = useState(false);
@@ -56,7 +54,6 @@ const ReportsGroups = () => {
   };
 
   const clickButtonGetAllHostsByNameHostGroup = async () => {
-    // setDataZabbix(null);
     setDataTriggers(null);
     setLoading(true);
     try {
@@ -74,7 +71,6 @@ const ReportsGroups = () => {
   };
 
   const performApiRequests = async () => {
-    setDataZabbix(null);
     setDataZabbixHosts(null);
     setLoading(true);
     let alltrigers = [];

@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import dayjs from "dayjs";
-import * as XLSX from "xlsx";
 import "dayjs/locale/ru";
 import {
   ConfigProvider,
@@ -27,6 +26,10 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { api } from "../../utils/Api";
+import {
+  exportAnalysisAlertsToExcel,
+  exportAnalysisSummaryToExcel,
+} from "../../utils/exportAnalysisAlertsToExcel";
 import "./analysis.css";
 import {
   ALERTS_FOR_ZABBIX,
@@ -148,7 +151,7 @@ const Analysis = () => {
         const label = SEVERITY_LABELS[severity];
         const color = SEVERITY_COLORS[label] || "default";
         return (
-          <Tag color={color} style={{ fontSize: "12px" }}>
+          <Tag color={color} className="analysis-tag">
             {label}
           </Tag>
         );
@@ -192,14 +195,7 @@ const Analysis = () => {
       dataIndex: "Average",
       key: "Average",
       render: (value) => (
-        <div
-          style={{
-            backgroundColor: SEVERITY_COLORS.Average,
-            color: "white",
-            textAlign: "center",
-            borderRadius: 4,
-          }}
-        >
+        <div className="analysis-severity analysis-severity--average">
           {value}
         </div>
       ),
@@ -209,14 +205,7 @@ const Analysis = () => {
       dataIndex: "High",
       key: "High",
       render: (value) => (
-        <div
-          style={{
-            backgroundColor: SEVERITY_COLORS.High,
-            color: "white",
-            textAlign: "center",
-            borderRadius: 4,
-          }}
-        >
+        <div className="analysis-severity analysis-severity--high">
           {value}
         </div>
       ),
@@ -226,14 +215,7 @@ const Analysis = () => {
       dataIndex: "Disaster",
       key: "Disaster",
       render: (value) => (
-        <div
-          style={{
-            backgroundColor: SEVERITY_COLORS.Disaster,
-            color: "white",
-            textAlign: "center",
-            borderRadius: 4,
-          }}
-        >
+        <div className="analysis-severity analysis-severity--disaster">
           {value}
         </div>
       ),
@@ -263,36 +245,6 @@ const Analysis = () => {
 
   const convertTimestampToDate = (timestamp) => {
     return dayjs.unix(timestamp).format("YYYY-MM-DD HH:mm:ss");
-  };
-
-  const exportToExcelAlerts = () => {
-    const modifiedData = alertsDataAll.map((alert) => ({
-      Дата: convertTimestampToDate(alert.clock),
-      Сервис: alert.serviceName || "-",
-      Host: alert.hostName || "-",
-      "Host description": alert.hostDescription || "-",
-      "Trigger description": alert.triggerDescription || "-",
-      "Trigger comments": alert.triggerComments || "-",
-      "Уровень важности": SEVERITY_LABELS[alert.severity] || alert.severity,
-      "Название алерта": alert.name || "-",
-      EventID: alert.eventid || "-",
-      TriggerID: alert.triggerId || alert.objectid || "-",
-      "Ссылка на Zabbix": `${URL_ZABBIX}/tr_events.php?triggerid=${alert.objectid}&eventid=${alert.eventid}`,
-    }));
-
-    const ws = XLSX.utils.json_to_sheet(modifiedData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Alert Details");
-
-    XLSX.writeFile(wb, "alert_details.xlsx");
-  };
-
-  const exportToExcelSummary = () => {
-    const ws = XLSX.utils.json_to_sheet(tableData_3);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Alerts Summary");
-
-    XLSX.writeFile(wb, "alerts_summary.xlsx");
   };
 
   const handleAlertMonth = async () => {
@@ -487,7 +439,7 @@ const Analysis = () => {
         const label = SEVERITY_LABELS[severity];
         const color = SEVERITY_COLORS[label] || "default";
         return (
-          <Tag color={color} style={{ fontSize: "12px" }}>
+          <Tag color={color} className="analysis-tag">
             {label}
           </Tag>
         );
@@ -564,16 +516,16 @@ const Analysis = () => {
       <Space
         direction="vertical"
         size="middle"
-        style={{ display: "flex", padding: 12 }}
+        className="analysis-page"
       >
         <Card
           title={
-            <Text strong style={{ fontSize: 16 }}>
+            <Text strong className="analysis-card-title">
               Нажмите Загрузить, чтобы подгрузить сервисы из zabbix
             </Text>
           }
           size="small"
-          style={{ margin: "10px" }}
+          className="analysis-card"
         >
           <Select
             size="small"
@@ -586,10 +538,7 @@ const Analysis = () => {
                 .includes(input.toLowerCase())
             }
             allowClear
-            style={{
-              width: "300px",
-              marginRight: "10px",
-            }}
+            className="analysis-control analysis-control--spaced-right"
             onChange={(value) => setSelectedServices(value)}
           >
             {services &&
@@ -606,10 +555,7 @@ const Analysis = () => {
 
           <RangePicker
             size="small"
-            style={{
-              width: "300px",
-              marginLeft: "10px",
-            }}
+            className="analysis-control analysis-control--spaced-left"
             value={dateDefaultForDatePicker}
             onChange={(value) => {
               setDateDefaultForDatePicker(value);
@@ -620,10 +566,7 @@ const Analysis = () => {
             size="small"
             placeholder="Выберите уровень сработки"
             mode="multiple"
-            style={{
-              width: "300px",
-              marginLeft: "10px",
-            }}
+            className="analysis-control analysis-control--spaced-left"
             value={selectedValues}
             onChange={setSelectedValues}
           >
@@ -638,7 +581,7 @@ const Analysis = () => {
             })}
           </Select>
 
-          <div style={{ marginTop: "10px" }}>
+          <div className="analysis-actions">
             <Button
               type="primary"
               icon={<DownloadOutlined />}
@@ -648,7 +591,7 @@ const Analysis = () => {
             >
               Выполнить запрос
             </Button>
-            {error && <p style={{ color: "red" }}>{error}</p>}
+            {error && <p className="analysis-error">{error}</p>}
           </div>
         </Card>
 
@@ -658,14 +601,11 @@ const Analysis = () => {
               <Space
                 direction="vertical"
                 size="middle"
-                style={{
-                  display: "flex",
-                  margin: "10px",
-                }}
+                className="analysis-section"
               >
                 <Card
                   title={
-                    <Text strong style={{ fontSize: 16 }}>
+                    <Text strong className="analysis-card-title">
                       Аналитика по алертам за период
                     </Text>
                   }
@@ -676,7 +616,7 @@ const Analysis = () => {
                     dataSource={tableData}
                     pagination={false}
                     size="small"
-                    style={{ fontSize: "12px" }}
+                    className="analysis-table"
                   />
                 </Card>
               </Space>
@@ -684,14 +624,11 @@ const Analysis = () => {
               <Space
                 direction="vertical"
                 size="middle"
-                style={{
-                  display: "flex",
-                  margin: "10px",
-                }}
+                className="analysis-section"
               >
                 <Card
                   title={
-                    <Text strong style={{ fontSize: 16 }}>
+                    <Text strong className="analysis-card-title">
                       Сводная информация по алертам
                     </Text>
                   }
@@ -703,13 +640,13 @@ const Analysis = () => {
                     pagination={false}
                     rowKey="name"
                     size="small"
-                    style={{ fontSize: "12px" }}
+                    className="analysis-table"
                   />
                   <Button
                     type="primary"
                     icon={<DownloadOutlined />}
-                    onClick={exportToExcelSummary}
-                    style={{ marginTop: "10px" }}
+                    onClick={() => exportAnalysisSummaryToExcel(tableData_3)}
+                    className="analysis-export-button"
                   >
                     Выгрузить в Excel
                   </Button>
@@ -719,11 +656,11 @@ const Analysis = () => {
               <Space
                 direction="vertical"
                 size="middle"
-                style={{ display: "flex", margin: "10px" }}
+                className="analysis-section"
               >
                 <Card
                   title={
-                    <Text strong style={{ fontSize: 16 }}>
+                    <Text strong className="analysis-card-title">
                       Гистограмма количества алертов по сервисам
                     </Text>
                   }
@@ -753,12 +690,12 @@ const Analysis = () => {
 
                 <Card
                   title={
-                    <Text strong style={{ fontSize: 16 }}>
+                    <Text strong className="analysis-card-title">
                       Детализация сработок
                     </Text>
                   }
                   size="small"
-                  styles={{ body: { paddingTop: 10, paddingBottom: 10 } }}
+                  className="analysis-details-card"
                 >
                   <div className="table">
                     <Table
@@ -774,15 +711,20 @@ const Analysis = () => {
                           setPagination({ current: page, pageSize }),
                       }}
                       size="small"
-                      style={{ fontSize: "12px" }}
+                      className="analysis-table"
                     />
                   </div>
 
                   <Button
                     type="primary"
                     icon={<DownloadOutlined />}
-                    onClick={exportToExcelAlerts}
-                    style={{ marginTop: "10px" }}
+                    onClick={() =>
+                      exportAnalysisAlertsToExcel(
+                        alertsDataAll,
+                        convertTimestampToDate,
+                      )
+                    }
+                    className="analysis-export-button"
                   >
                     Выгрузить в Excel (Сводная информация)
                   </Button>

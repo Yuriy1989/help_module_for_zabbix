@@ -25,8 +25,8 @@ const normalizeRows = (rows = []) =>
 
 // ---- шаблон поиска в колонках (AntD)
 const useColumnSearch = () => {
-  const [searchText, setSearchText] = useState("");
-  const [searchedColumn, setSearchedColumn] = useState("");
+  const [, setSearchText] = useState("");
+  const [, setSearchedColumn] = useState("");
   const searchInput = useRef(null);
 
   const handleSearch = (selectedKeys, confirm, dataIndex) => {

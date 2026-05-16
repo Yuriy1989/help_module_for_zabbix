@@ -1,6 +1,6 @@
 export const ZABBIX_SERVER = "https://zabbix.vseinstrumenti.ru/api_jsonrpc.php";
 export const URL_ZABBIX = "https://zabbix.vseinstrumenti.ru";
-export const TOKEN = "22ed6f4b7321e052ea42890066dacf53b61fa7124597903a4ec5f22412c061e4"
+export const TOKEN = "*"
 
 export const JIRA_BASE_URL = "https://jira.vseinstrumenti.ru";
 export const JIRA_PROXY_URL = "/jira-api";
